@@ -12,6 +12,7 @@ import {
   TYPE_COLOR,
   TYPE_LABEL,
 } from '../data/capitalData';
+import { COVERAGE, getJurisdiction } from '../data/globalJurisdictions';
 import {
   MAP_POI_PINS,
   type AiMapAdvisorResponse,
@@ -54,6 +55,8 @@ const QUICK_MARKETS: Array<{ key: string; label: string }> = [
   { key: 'DRC', label: 'DRC' },
   { key: 'Ghana', label: 'Ghana' },
   { key: 'Zambia', label: 'Zambia' },
+  { key: 'Nepal', label: 'Nepal' },
+  { key: 'IND', label: 'India' },
   { key: 'USA', label: 'USA' },
   { key: 'CHN', label: 'China' },
   { key: 'DEU', label: 'Germany' },
@@ -1217,7 +1220,7 @@ export function FlowsMapView({
                 </div>
               </div>
 
-              {totalByInstrument > 0 && (
+              {totalByInstrument > 0 ? (
                 <div className="mt-3">
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                     Instrument mix
@@ -1239,6 +1242,19 @@ export function FlowsMapView({
                       );
                     })}
                   </div>
+                </div>
+              ) : (
+                <div className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+                  No bilateral capital corridors are modelled in this dataset for{' '}
+                  <strong>{displayOfCountryKey(focusedCountry)}</strong> yet. Flows are only plotted where verified sources exist (zero invented arcs).
+                  {linkedJurisdiction && (
+                    <span className="mt-1 block text-slate-300">
+                      Legal mapping tier:{' '}
+                      <strong>
+                        {COVERAGE[getJurisdiction(linkedJurisdiction).coverage]?.label}
+                      </strong>
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -1394,12 +1410,12 @@ export function FlowsMapView({
 
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   {[
-                    { key: 'ZAF', label: 'South Africa (Joburg)' },
+                    { key: 'ZAF', label: 'South Africa' },
                     { key: 'USA', label: 'United States' },
-                    { key: 'CHN', label: 'China' },
-                    { key: 'DEU', label: 'Germany' },
+                    { key: 'Nepal', label: 'Nepal' },
+                    { key: 'IND', label: 'India' },
                     { key: 'Kenya', label: 'Kenya' },
-                    { key: 'ARE', label: 'UAE' },
+                    { key: 'DEU', label: 'Germany' },
                   ].map((item) => (
                     <button
                       key={item.key}

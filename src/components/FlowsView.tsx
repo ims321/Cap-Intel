@@ -36,6 +36,12 @@ const TARGET_MARKETS = [
   'Cameroon',
   'Tunisia',
   'Zimbabwe',
+  'Nepal',
+  'India',
+  'Brazil',
+  'Indonesia',
+  'United Kingdom',
+  'United States',
 ];
 
 export function FlowsView({
@@ -119,7 +125,7 @@ export function FlowsView({
 
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             <select
-              aria-label="Target African country"
+              aria-label="Target country or market"
               value={targetCountry}
               onChange={(e) => setTargetCountry(e.target.value)}
               className="w-full sm:w-auto max-w-full min-w-0 rounded-lg border border-white/15 bg-[#08111e] px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-teal-400 focus:outline-none"
@@ -286,13 +292,13 @@ export function FlowsView({
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-white/10 bg-[#0b1424] p-6">
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Indicative annual flow to SSA
+            Indicative emerging infra allocation
           </div>
           <div className="font-mono-num mt-2 text-3xl font-bold text-slate-100">
-            ~$48bn
+            ~$48bn+
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            All sources · multi-year aggregate concept
+            Illustrative SSA baseline + South Asia &amp; global DFI corridors
           </p>
         </div>
 

@@ -190,6 +190,154 @@ export const CURRENCIES: Record<string, CurrencySpec> = {
     perUsd: 26.5,
     lenderNote: 'Multi-currency USD-settled DFI, Afreximbank & IDBZ structured escrows',
   },
+  NPR: {
+    code: 'NPR',
+    symbol: 'NRs ',
+    name: 'Nepalese Rupee',
+    perUsd: 134.8,
+    lenderNote: 'HIDCL, NIFRA, Town Development Fund (TDF), NRB-cleared banking consortium & INR-pegged liquidity',
+  },
+  INR: {
+    code: 'INR',
+    symbol: '₹',
+    name: 'Indian Rupee',
+    perUsd: 84.4,
+    lenderNote: 'NaBFID, IIFCL, HUDCO, SBI Project Finance & SEBI-listed municipal bonds',
+  },
+  BRL: {
+    code: 'BRL',
+    symbol: 'R$ ',
+    name: 'Brazilian Real',
+    perUsd: 5.75,
+    lenderNote: 'BNDES, Caixa Econômica Federal, IDB Invest & domestic infrastructure debentures',
+  },
+  IDR: {
+    code: 'IDR',
+    symbol: 'Rp ',
+    name: 'Indonesian Rupiah',
+    perUsd: 15850,
+    lenderNote: 'PT SMI, IIGF guarantees, ADB, AIIB & domestic Rupiah green sukuk',
+  },
+  VND: {
+    code: 'VND',
+    symbol: '₫',
+    name: 'Vietnamese Dong',
+    perUsd: 25400,
+    lenderNote: 'ADB, JICA ODA, World Bank & domestic project finance commercial banks',
+  },
+  PHP: {
+    code: 'PHP',
+    symbol: '₱',
+    name: 'Philippine Peso',
+    perUsd: 58.6,
+    lenderNote: 'ADB, LandBank, DBP & domestic Philippine PPP commercial syndicates',
+  },
+  BDT: {
+    code: 'BDT',
+    symbol: '৳',
+    name: 'Bangladeshi Taka',
+    perUsd: 119.5,
+    lenderNote: 'IDCOL, BIFFL, ADB, AIIB & World Bank IPF',
+  },
+  PKR: {
+    code: 'PKR',
+    symbol: 'Rs ',
+    name: 'Pakistani Rupee',
+    perUsd: 278.0,
+    lenderNote: 'ADB, IsDB, IFC, CPEC bilateral lines & domestic bank syndicates',
+  },
+  LKR: {
+    code: 'LKR',
+    symbol: 'Rs ',
+    name: 'Sri Lankan Rupee',
+    perUsd: 292.0,
+    lenderNote: 'ADB, AIIB & sovereign MDB concessional windows',
+  },
+  AUD: {
+    code: 'AUD',
+    symbol: 'A$',
+    name: 'Australian Dollar',
+    perUsd: 1.54,
+    lenderNote: 'CEFC, NAIF, Australian superannuation funds & Export Finance Australia',
+  },
+  CAD: {
+    code: 'CAD',
+    symbol: 'C$',
+    name: 'Canadian Dollar',
+    perUsd: 1.40,
+    lenderNote: 'CIB (Canada Infrastructure Bank), EDC, CPP Investments, CDPQ & OMERS',
+  },
+  SAR: {
+    code: 'SAR',
+    symbol: 'SAR ',
+    name: 'Saudi Riyal',
+    perUsd: 3.75,
+    lenderNote: 'PIF, Saudi Fund for Development, ACWA Power & NCP PPP desks',
+  },
+  TRY: {
+    code: 'TRY',
+    symbol: '₺',
+    name: 'Turkish Lira',
+    perUsd: 34.5,
+    lenderNote: 'TSKB, Türk Eximbank & EBRD / EIB EUR-hedged infrastructure lines',
+  },
+  KRW: {
+    code: 'KRW',
+    symbol: '₩',
+    name: 'South Korean Won',
+    perUsd: 1395,
+    lenderNote: 'KEXIM / EDCF, K-SURE & Korean institutional infrastructure funds',
+  },
+  MXN: {
+    code: 'MXN',
+    symbol: 'MX$',
+    name: 'Mexican Peso',
+    perUsd: 20.2,
+    lenderNote: 'Banobras, NAFIN, IDB Invest & FIBRA-E infrastructure trusts',
+  },
+  COP: {
+    code: 'COP',
+    symbol: 'COL$',
+    name: 'Colombian Peso',
+    perUsd: 4380,
+    lenderNote: 'FDN (Financiera de Desarrollo Nacional), IDB Invest & CAF',
+  },
+  CLP: {
+    code: 'CLP',
+    symbol: 'CLP$',
+    name: 'Chilean Peso',
+    perUsd: 970,
+    lenderNote: 'CAF, IDB Invest, AFP pension funds & Corfo green facilities',
+  },
+  PEN: {
+    code: 'PEN',
+    symbol: 'S/ ',
+    name: 'Peruvian Sol',
+    perUsd: 3.78,
+    lenderNote: 'COFIDE, ProInversión, CAF & IDB Invest',
+  },
+  DZD: { code: 'DZD', symbol: 'DA ', name: 'Algerian Dinar', perUsd: 135, lenderNote: 'Domestic Algerian treasury & AfDB/IsDB windows' },
+  LYD: { code: 'LYD', symbol: 'LD ', name: 'Libyan Dinar', perUsd: 4.8, lenderNote: 'Sovereign budget & MDB reconstruction windows' },
+  MRU: { code: 'MRU', symbol: 'UM ', name: 'Mauritanian Ouguiya', perUsd: 40, lenderNote: 'AfDB, IsDB, EIB & Arab Coordination Group' },
+  CVE: { code: 'CVE', symbol: 'Esc ', name: 'Cabo Verde Escudo', perUsd: 101, lenderNote: 'EUR-pegged escudo; AfDB, EIB & ECOWAS EBID' },
+  GMD: { code: 'GMD', symbol: 'D ', name: 'Gambian Dalasi', perUsd: 70, lenderNote: 'AfDB, IsDB & ECOWAS EBID windows' },
+  GNF: { code: 'GNF', symbol: 'FG ', name: 'Guinean Franc', perUsd: 8600, lenderNote: 'AfDB, IsDB, IFC & Guinea mining-corridor syndicates' },
+  LRD: { code: 'LRD', symbol: 'L$', name: 'Liberian Dollar', perUsd: 190, lenderNote: 'Dual USD/LRD; World Bank, AfDB & US DFC' },
+  SLE: { code: 'SLE', symbol: 'Le ', name: 'Sierra Leonean Leone', perUsd: 23, lenderNote: 'World Bank, AfDB & PIDG GuarantCo/InfraCo' },
+  BIF: { code: 'BIF', symbol: 'FBu ', name: 'Burundian Franc', perUsd: 2950, lenderNote: 'AfDB, World Bank & TDB East African windows' },
+  STN: { code: 'STN', symbol: 'Db ', name: 'São Tomé & Príncipe Dobra', perUsd: 22.5, lenderNote: 'EUR-pegged dobra; AfDB & EIB' },
+  KMF: { code: 'KMF', symbol: 'CF ', name: 'Comorian Franc', perUsd: 450, lenderNote: 'EUR-pegged franc; AfDB & IsDB' },
+  DJF: { code: 'DJF', symbol: 'Fdj ', name: 'Djiboutian Franc', perUsd: 178, lenderNote: 'USD-pegged; IsDB, AfDB & Arab Coordination Group' },
+  ERN: { code: 'ERN', symbol: 'Nfk ', name: 'Eritrean Nakfa', perUsd: 15, lenderNote: 'Sovereign & bilateral windows' },
+  MGA: { code: 'MGA', symbol: 'Ar ', name: 'Malagasy Ariary', perUsd: 4600, lenderNote: 'AfDB, EIB, AFD & World Bank' },
+  MUR: { code: 'MUR', symbol: 'MUR ', name: 'Mauritian Rupee', perUsd: 46, lenderNote: 'DB Mauritius, AfDB, EIB & domestic institutional market' },
+  SCR: { code: 'SCR', symbol: 'SCR ', name: 'Seychellois Rupee', perUsd: 14, lenderNote: 'AfDB, EIB & blue-bond marine windows' },
+  SOS: { code: 'SOS', symbol: 'Sh.So. ', name: 'Somali Shilling', perUsd: 571, lenderNote: 'Concessional IDA/ADF & blended donor facilities' },
+  SSP: { code: 'SSP', symbol: 'SSP ', name: 'South Sudanese Pound', perUsd: 4500, lenderNote: 'Concessional donor & MDB sovereign trust funds' },
+  SDG: { code: 'SDG', symbol: 'SDG ', name: 'Sudanese Pound', perUsd: 600, lenderNote: 'BADEA, IsDB & multilateral humanitarian-infra lines' },
+  MWK: { code: 'MWK', symbol: 'MK ', name: 'Malawian Kwacha', perUsd: 1750, lenderNote: 'AfDB, World Bank, TDB & domestic pension schemes' },
+  SZL: { code: 'SZL', symbol: 'E ', name: 'Eswatini Lilangeni', perUsd: 17.85, lenderNote: '1:1 CMA peg with ZAR; DBSA & SA/CMA institutional syndicates' },
+  LSL: { code: 'LSL', symbol: 'L ', name: 'Lesotho Loti', perUsd: 17.85, lenderNote: '1:1 CMA peg with ZAR; DBSA & LHDA bilateral water finance' },
 };
 
 export interface JurisdictionCurrencyProfile {
@@ -209,7 +357,7 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     selectableInputCodes: ['ZAR', 'USD', 'EUR', 'CNY'],
     availableLendingCodes: ['ZAR', 'USD', 'EUR', 'CNY', 'GBP', 'JPY'],
     currencyPolicyNote:
-      'MFMA s48 requires National Treasury approval for foreign-currency municipal debt; prioritize ZAR tranches or TCX swaps.',
+      'MFMA s 47(a) prohibits municipal foreign-currency debt; prioritize ZAR tranches, JSE municipal bonds or local ECA-covered ZAR loans.',
   },
   'za-metro': {
     jurisdictionKey: 'za-metro',
@@ -218,7 +366,7 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     selectableInputCodes: ['ZAR', 'USD', 'EUR', 'CNY'],
     availableLendingCodes: ['ZAR', 'USD', 'EUR', 'CNY', 'GBP', 'JPY'],
     currencyPolicyNote:
-      'Metros access JSE green/municipal bonds in ZAR alongside NT-cleared EUR/USD DFI credit lines.',
+      'Metros access JSE green/municipal bonds and DBSA/Big-4 ZAR facilities; direct FX debt is prohibited under MFMA s 47(a).',
   },
   'za-nat': {
     jurisdictionKey: 'za-nat',
@@ -236,7 +384,79 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     selectableInputCodes: ['KES', 'USD', 'EUR', 'CNY'],
     availableLendingCodes: ['KES', 'USD', 'EUR', 'CNY', 'GBP', 'JPY', 'AED'],
     currencyPolicyNote:
-      'County revenues are KES-denominated; PFMA s140-142 requires National Treasury guarantee clearance for hard-currency borrowing.',
+      'County revenues are KES-denominated; Constitution Art. 212 & PFMA require National Treasury guarantee clearance for county borrowing.',
+  },
+  'ke-muni': {
+    jurisdictionKey: 'ke-muni',
+    countryName: 'Kenya (County Government)',
+    defaultLocalCode: 'KES',
+    selectableInputCodes: ['KES', 'USD', 'EUR'],
+    availableLendingCodes: ['KES', 'USD', 'EUR', 'GBP', 'JPY'],
+    currencyPolicyNote:
+      'County debt capped at 20% of audited revenue with National Treasury guarantee and county assembly approval (Art. 212).',
+  },
+  'np-nat': {
+    jurisdictionKey: 'np-nat',
+    countryName: 'Nepal (Federal Government)',
+    defaultLocalCode: 'NPR',
+    selectableInputCodes: ['NPR', 'USD', 'INR', 'JPY', 'EUR', 'CNY'],
+    availableLendingCodes: ['NPR', 'USD', 'INR', 'JPY', 'EUR', 'CNY'],
+    currencyPolicyNote:
+      'NPR maintains a long-standing peg to INR (1.6 NPR = 1 INR); federal external infrastructure debt is raised in USD/JPY/EUR/INR via Ministry of Finance alongside HIDCL/NIFRA domestic syndicates.',
+  },
+  'np-prov': {
+    jurisdictionKey: 'np-prov',
+    countryName: 'Nepal (Provincial Government)',
+    defaultLocalCode: 'NPR',
+    selectableInputCodes: ['NPR', 'INR', 'USD'],
+    availableLendingCodes: ['NPR', 'INR', 'USD'],
+    currencyPolicyNote:
+      'Provinces borrow domestically in NPR only with prior Federal Government consent within NNRFC ceilings; external loans arrive via federal on-lending.',
+  },
+  'np-muni': {
+    jurisdictionKey: 'np-muni',
+    countryName: 'Nepal (Municipal / Palika)',
+    defaultLocalCode: 'NPR',
+    selectableInputCodes: ['NPR', 'USD', 'INR'],
+    availableLendingCodes: ['NPR', 'USD', 'INR'],
+    currencyPolicyNote:
+      'Municipalities borrow in NPR via Town Development Fund (TDF Nepal) and federal EAP on-lending (ADB/World Bank); direct external FX borrowing is not permitted.',
+  },
+  'in-nat': {
+    jurisdictionKey: 'in-nat',
+    countryName: 'India (Union Government)',
+    defaultLocalCode: 'INR',
+    selectableInputCodes: ['INR', 'USD', 'JPY', 'EUR'],
+    availableLendingCodes: ['INR', 'USD', 'JPY', 'EUR', 'GBP'],
+    currencyPolicyNote:
+      'DEA negotiates external MDB/JICA ODA lines on behalf of the Union alongside NaBFID, IIFCL and domestic G-Sec/infrastructure bond markets.',
+  },
+  'in-prov': {
+    jurisdictionKey: 'in-prov',
+    countryName: 'India (State Government)',
+    defaultLocalCode: 'INR',
+    selectableInputCodes: ['INR', 'USD', 'JPY'],
+    availableLendingCodes: ['INR', 'USD', 'JPY', 'EUR'],
+    currencyPolicyNote:
+      'Constitution Art. 293(1) prohibits states from borrowing directly outside India; foreign MDB finance routes through Union EAP on-lending.',
+  },
+  'in-muni': {
+    jurisdictionKey: 'in-muni',
+    countryName: 'India (Urban Local Body)',
+    defaultLocalCode: 'INR',
+    selectableInputCodes: ['INR', 'USD'],
+    availableLendingCodes: ['INR', 'USD', 'JPY', 'EUR'],
+    currencyPolicyNote:
+      'ULBs tap SEBI-listed municipal bonds, HUDCO/state urban funds and central AMRUT incentives in INR; direct FX ECB eligibility requires verification.',
+  },
+  'in-spv': {
+    jurisdictionKey: 'in-spv',
+    countryName: 'India (SPV / Smart City)',
+    defaultLocalCode: 'INR',
+    selectableInputCodes: ['INR', 'USD', 'JPY', 'EUR'],
+    availableLendingCodes: ['INR', 'USD', 'JPY', 'EUR', 'GBP'],
+    currencyPolicyNote:
+      'Corporate SPVs blend NaBFID/IIFCL/SBI INR debt with DEA VGF grants and RBI-compliant ECB facilities.',
   },
   'zm-muni': {
     jurisdictionKey: 'zm-muni',
@@ -263,7 +483,7 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     selectableInputCodes: ['NGN', 'USD', 'EUR', 'CNY'],
     availableLendingCodes: ['NGN', 'USD', 'EUR', 'CNY', 'GBP'],
     currencyPolicyNote:
-      'Combine InfraCredit NGN domestic pension-backed bonds or FGN Sukuk with USD/EUR DFI lines.',
+      'Combine InfraCredit NGN domestic pension-backed bonds or FGN Sukuk with Federal-guaranteed USD/EUR DFI lines.',
   },
   'gh-nat': {
     jurisdictionKey: 'gh-nat',
@@ -409,6 +629,60 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     currencyPolicyNote:
       'Infrastructure SPVs commonly denominate tariffs and debt service in USD/ZAR via Afreximbank or IDBZ ring-fenced escrow accounts.',
   },
+  'us-nat': {
+    jurisdictionKey: 'us-nat',
+    countryName: 'United States (Federal / Municipal P3)',
+    defaultLocalCode: 'USD',
+    selectableInputCodes: ['USD', 'EUR', 'CAD'],
+    availableLendingCodes: ['USD', 'EUR', 'CAD', 'GBP', 'JPY'],
+    currencyPolicyNote:
+      'Sub-national revenue bonds access deep tax-exempt municipal markets alongside TIFIA/WIFIA federal credit assistance.',
+  },
+  'gb-nat': {
+    jurisdictionKey: 'gb-nat',
+    countryName: 'United Kingdom (Central / Combined Authority)',
+    defaultLocalCode: 'GBP',
+    selectableInputCodes: ['GBP', 'USD', 'EUR'],
+    availableLendingCodes: ['GBP', 'EUR', 'USD'],
+    currencyPolicyNote:
+      'National Wealth Fund / UKIB, PWLB municipal windows, and Regulated Asset Base (RAB) infrastructure structures.',
+  },
+  'br-nat': {
+    jurisdictionKey: 'br-nat',
+    countryName: 'Brazil (Federal / State / Municipal)',
+    defaultLocalCode: 'BRL',
+    selectableInputCodes: ['BRL', 'USD', 'EUR'],
+    availableLendingCodes: ['BRL', 'USD', 'EUR'],
+    currencyPolicyNote:
+      'BNDES FINEM, debêntures incentivadas, and IDB Invest / NDB BRL-linked windows.',
+  },
+  'id-nat': {
+    jurisdictionKey: 'id-nat',
+    countryName: 'Indonesia (Central / Provincial / KPBU)',
+    defaultLocalCode: 'IDR',
+    selectableInputCodes: ['IDR', 'USD', 'JPY'],
+    availableLendingCodes: ['IDR', 'USD', 'JPY', 'EUR'],
+    currencyPolicyNote:
+      'PT SMI and IIGF guarantee windows back KPBU PPPs alongside ADB, AIIB and JICA sovereign facilities.',
+  },
+  'ae-nat': {
+    jurisdictionKey: 'ae-nat',
+    countryName: 'United Arab Emirates (Federal / Emirate)',
+    defaultLocalCode: 'AED',
+    selectableInputCodes: ['AED', 'USD', 'EUR'],
+    availableLendingCodes: ['AED', 'USD', 'EUR', 'GBP', 'JPY'],
+    currencyPolicyNote:
+      'AED maintains a fixed USD peg (3.6725), facilitating deep USD/AED bank syndications and sovereign EWEC/DEWA offtakes.',
+  },
+  'sa-nat': {
+    jurisdictionKey: 'sa-nat',
+    countryName: 'Saudi Arabia (Central / NCP PPP)',
+    defaultLocalCode: 'SAR',
+    selectableInputCodes: ['SAR', 'USD', 'EUR'],
+    availableLendingCodes: ['SAR', 'USD', 'EUR'],
+    currencyPolicyNote:
+      'SAR pegged to USD (3.75); Vision 2030 NCP concessions combine domestic Islamic/commercial facilities with ECA & DFI tranches.',
+  },
   'af-continental': {
     jurisdictionKey: 'af-continental',
     countryName: 'Pan-African / AfCFTA Regional Corridor',
@@ -416,7 +690,7 @@ export const JURISDICTION_CURRENCY_PROFILES: Record<string, JurisdictionCurrency
     selectableInputCodes: ['USD', 'EUR', 'ZAR', 'XOF'],
     availableLendingCodes: ['USD', 'EUR', 'ZAR', 'XOF', 'CNY', 'GBP', 'AED'],
     currencyPolicyNote:
-      'Cross-border AUDA-NEPAD PIDA corridors require harmonized bilateral treaty treaties, MIGA/ATIDI PRI, and PAPSS/TCX FX clearing.',
+      'Cross-border AUDA-NEPAD PIDA corridors require harmonized bilateral treaties, MIGA/ATIDI PRI, and PAPSS/TCX FX clearing.',
   },
 };
 
@@ -425,16 +699,95 @@ export function getCurrencySpec(code: string): CurrencySpec {
 }
 
 export function getCurrencySymbol(code: string): string {
-  return (CURRENCIES[code] || { symbol: code }).symbol;
+  return (CURRENCIES[code] || { symbol: `${code} ` }).symbol;
 }
+
+const COUNTRY_DEFAULT_CCY_PREFIX: Record<string, string> = {
+  za: 'ZAR',
+  ke: 'KES',
+  ng: 'NGN',
+  gh: 'GHS',
+  in: 'INR',
+  np: 'NPR',
+  zm: 'ZMW',
+  cd: 'CDF',
+  et: 'ETB',
+  tz: 'TZS',
+  ug: 'UGX',
+  ma: 'MAD',
+  eg: 'EGP',
+  ci: 'XOF',
+  sn: 'XOF',
+  rw: 'RWF',
+  cm: 'XAF',
+  bw: 'BWP',
+  na: 'NAD',
+  mz: 'MZN',
+  ao: 'AOA',
+  tn: 'TND',
+  zw: 'ZWG',
+  us: 'USD',
+  gb: 'GBP',
+  br: 'BRL',
+  id: 'IDR',
+  vn: 'VND',
+  ph: 'PHP',
+  bd: 'BDT',
+  pk: 'PKR',
+  lk: 'LKR',
+  ae: 'AED',
+  sa: 'SAR',
+  ca: 'CAD',
+  au: 'AUD',
+  jp: 'JPY',
+  kr: 'KRW',
+  cn: 'CNY',
+  tr: 'TRY',
+  de: 'EUR',
+  fr: 'EUR',
+  es: 'EUR',
+  it: 'EUR',
+  nl: 'EUR',
+  mx: 'MXN',
+  co: 'COP',
+  cl: 'CLP',
+  pe: 'PEN',
+};
 
 export function getJurisdictionCurrencyProfile(
   jurisdictionKey: string
 ): JurisdictionCurrencyProfile {
-  return (
-    JURISDICTION_CURRENCY_PROFILES[jurisdictionKey] ||
-    JURISDICTION_CURRENCY_PROFILES['za-muni']
-  );
+  if (JURISDICTION_CURRENCY_PROFILES[jurisdictionKey]) {
+    return JURISDICTION_CURRENCY_PROFILES[jurisdictionKey];
+  }
+  const aliasMap: Record<string, string> = {
+    'cd-prov': 'drc-prov',
+    'ng-prov': 'ng-state',
+  };
+  if (aliasMap[jurisdictionKey] && JURISDICTION_CURRENCY_PROFILES[aliasMap[jurisdictionKey]]) {
+    return {
+      ...JURISDICTION_CURRENCY_PROFILES[aliasMap[jurisdictionKey]],
+      jurisdictionKey,
+    };
+  }
+  const cc = jurisdictionKey.split('-')[0];
+  const natKey = `${cc}-nat`;
+  if (JURISDICTION_CURRENCY_PROFILES[natKey]) {
+    return {
+      ...JURISDICTION_CURRENCY_PROFILES[natKey],
+      jurisdictionKey,
+    };
+  }
+  const localCode = COUNTRY_DEFAULT_CCY_PREFIX[cc] || 'USD';
+  return {
+    jurisdictionKey,
+    countryName: `${cc.toUpperCase()} (${jurisdictionKey})`,
+    defaultLocalCode: localCode,
+    selectableInputCodes: Array.from(new Set([localCode, 'USD', 'EUR'])),
+    availableLendingCodes: Array.from(new Set([localCode, 'USD', 'EUR', 'GBP', 'JPY'])),
+    currencyPolicyNote:
+      'Template jurisdiction currency profile — confirm local-currency vs foreign-exchange borrowing rules with local counsel.',
+  };
 }
 
 export interface ConvertedCurrencyRow {

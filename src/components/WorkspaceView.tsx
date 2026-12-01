@@ -1,12 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderPlus, Layers, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  FolderPlus,
+  Handshake,
+  Layers,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
 import { STAGE_LABEL, STAGE_ORDER } from '../data/capitalData';
+import { DELIVERY_MODELS, getJurisdiction } from '../data/globalJurisdictions';
 import type {
   CapitalProvider,
+  ConsortiumState,
   EpcContractor,
   GapStatus,
   LineFunctionDept,
   LineFunctionTask,
+  PrepState,
   Project,
   ProjectStage,
   Role,
@@ -17,8 +29,16 @@ import { getCurrencySymbol } from '../utils/currencies';
 import { formatBytes } from '../utils/fileHash';
 import { fmtM } from '../utils/finance';
 import {
+  buildPrepState,
+  canPublishProject,
+  computeReadiness,
+  evaluateConsortium,
+  scoreCapitalMatchDetail,
+  scoreDeveloperMatch,
+  suggestedBundles,
+} from '../utils/prepEngine';
+import {
   computePooledSpvSummary,
-  scoreEpcProjectFit,
   type PooledSpvResult,
 } from '../utils/strategyEngine';
 import { ImpactDashboard } from './ImpactDashboard';
@@ -28,6 +48,8 @@ import { EvidenceText, ReadinessMeter, SectionHeader, SeverityText } from './Sha
 interface WorkspaceViewProps {
   role: Role;
   projects: Record<string, Project>;
+  prepStates?: Record<string, PrepState>;
+  consortia?: Record<string, ConsortiumState>;
   workspaceProjectIds: string[];
   activeProjectId: string;
   focusedLineDept?: LineFunctionDept | null;
@@ -45,6 +67,8 @@ interface WorkspaceViewProps {
     updatedTask: LineFunctionTask,
     attachedDoc?: UploadedProjectDoc
   ) => void;
+  onUpdateConsortium?: (projectId: string, next: ConsortiumState) => void;
+  onProposeConsortium?: (projectId: string) => void;
   onNavigate: (tab: TabId) => void;
   onToast?: (msg: string) => void;
   onCreatePooledSpv?: (pool: PooledSpvResult, selectedProjects: Project[]) => void;
@@ -53,6 +77,8 @@ interface WorkspaceViewProps {
 export function WorkspaceView({
   role,
   projects,
+  prepStates = {},
+  consortia = {},
   workspaceProjectIds,
   activeProjectId,
   focusedLineDept,
@@ -65,6 +91,8 @@ export function WorkspaceView({
   onToggleActivity,
   onCycleGapStatus,
   onUpdateLineFunctionTask,
+  onUpdateConsortium,
+  onProposeConsortium,
   onNavigate,
   onToast,
   onCreatePooledSpv,
@@ -85,6 +113,8 @@ export function WorkspaceView({
     workingProjects.slice(0, 2).map((p) => p.id)
   );
   const [firstLossPct, setFirstLossPct] = useState<number>(20);
+  const [epcFilter, setEpcFilter] = useState('');
+  const [capFilter, setCapFilter] = useState('');
 
   const selectedPoolProjects = useMemo(
     () => poolCandidates.filter((p) => poolSelectedIds.includes(p.id)),
@@ -138,11 +168,47 @@ export function WorkspaceView({
     );
   }, [project?.id]);
 
+  // Consortium builder computations for active project
+  const currentConsortium: ConsortiumState = useMemo(() => {
+    if (!project) return { epcs: [], devs: [], caps: [], saved: null };
+    return consortia[project.id] || { epcs: [], devs: [], caps: [], saved: null };
+  }, [consortia, project]);
+
+  const consortiumEval = useMemo(() => {
+    if (!project) return null;
+    return evaluateConsortium(project, currentConsortium, epcContractors, capitalProviders);
+  }, [project, currentConsortium, epcContractors, capitalProviders]);
+
+  const bundles = useMemo(() => {
+    if (!project) return [];
+    return suggestedBundles(project, epcContractors, capitalProviders);
+  }, [project, epcContractors, capitalProviders]);
+
+  const rankedEpcsForBuilder = useMemo(() => {
+    if (!project) return [];
+    const q = epcFilter.trim().toLowerCase();
+    return epcContractors
+      .map((d) => ({ d, m: scoreDeveloperMatch(project, d) }))
+      .filter(({ d }) => !q || `${d.name} ${d.hqCountry} ${d.sectors.join(' ')}`.toLowerCase().includes(q))
+      .sort((a, b) => b.m.score - a.m.score)
+      .slice(0, 12);
+  }, [project, epcContractors, epcFilter]);
+
+  const rankedCapsForBuilder = useMemo(() => {
+    if (!project) return [];
+    const q = capFilter.trim().toLowerCase();
+    return capitalProviders
+      .map((c) => ({ c, m: scoreCapitalMatchDetail(project, c) }))
+      .filter(({ c }) => !q || `${c.name} ${c.type} ${c.currency}`.toLowerCase().includes(q))
+      .sort((a, b) => (a.m.eligible === b.m.eligible ? b.m.score - a.m.score : a.m.eligible ? -1 : 1))
+      .slice(0, 14);
+  }, [project, capitalProviders, capFilter]);
+
   if (workingProjects.length === 0 || !project) {
     return (
       <section aria-labelledby="workspace-empty-heading" className="space-y-6">
         <SectionHeader
-          title="My Project Workspace"
+          title="My Project Workspace & Consortium Builder"
           hint="Only projects you are actively structuring appear here"
         />
         <div className="rounded-xl border border-white/10 bg-[#0b1424] p-12 text-center">
@@ -154,7 +220,7 @@ export function WorkspaceView({
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
             Browse the Projects database or Public Data Observatory to add specific projects you
-            are working on into your personal workspace.
+            are working on into your workspace.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -178,15 +244,48 @@ export function WorkspaceView({
     );
   }
 
+  const prep = prepStates[project.id] || buildPrepState(project);
+  const liveReadiness = computeReadiness(project, prep);
+  const gate = canPublishProject(project, prep);
+  const jSpec = getJurisdiction(project.jkey);
+  const deliveryLabel = project.deliveryModel
+    ? DELIVERY_MODELS[project.deliveryModel]?.label
+    : 'Not specified';
+
+  const toggleBuilderEpc = (epcId: string) => {
+    if (!onUpdateConsortium) return;
+    const isSel = currentConsortium.epcs.includes(epcId) || currentConsortium.devs.includes(epcId);
+    const nextEpcs = isSel
+      ? currentConsortium.epcs.filter((x) => x !== epcId)
+      : [...currentConsortium.epcs, epcId];
+    const nextDevs = currentConsortium.devs.filter((x) => x !== epcId);
+    onUpdateConsortium(project.id, { ...currentConsortium, epcs: nextEpcs, devs: nextDevs });
+  };
+
+  const toggleBuilderCap = (capId: string) => {
+    if (!onUpdateConsortium) return;
+    const isSel = currentConsortium.caps.includes(capId);
+    const nextCaps = isSel
+      ? currentConsortium.caps.filter((x) => x !== capId)
+      : [...currentConsortium.caps, capId];
+    onUpdateConsortium(project.id, { ...currentConsortium, caps: nextCaps });
+  };
+
+  const applySuggestedBundle = (epcId: string, capId: string) => {
+    if (!onUpdateConsortium) return;
+    const nextEpcs = currentConsortium.epcs.includes(epcId)
+      ? currentConsortium.epcs
+      : [...currentConsortium.epcs, epcId];
+    const nextCaps = currentConsortium.caps.includes(capId)
+      ? currentConsortium.caps
+      : [...currentConsortium.caps, capId];
+    onUpdateConsortium(project.id, { ...currentConsortium, epcs: nextEpcs, caps: nextCaps });
+  };
+
   const currentStage = stages[selectedStageIdx] || stages[0];
   const stageFunding = capitalProviders
     .filter((c) => c.stages.includes(currentStage.key))
     .slice(0, 4);
-
-  const matchedEpcs = epcContractors
-    .map((epc) => ({ epc, score: scoreEpcProjectFit(project, epc) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
 
   const openGaps = project.gaps.filter((g) => g.status !== 'Closed').length;
   const criticalGaps = project.gaps.filter(
@@ -201,7 +300,6 @@ export function WorkspaceView({
 
   return (
     <section aria-labelledby="workspace-heading" className="min-w-0 space-y-8 overflow-x-hidden">
-      {/* Focused Working Portfolio Selector (ONLY user's active working projects) */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -209,8 +307,7 @@ export function WorkspaceView({
               My Active Working Projects ({workingProjects.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Select a project below to open its full 6-stage checklist, bankability gaps, and
-              consortium matches.
+              Select a mandate to inspect Preparation Gate readiness, assemble your EPC + Capital consortium, and run Pooled SPV sizing.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -255,7 +352,7 @@ export function WorkspaceView({
                     {wp.name}
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-400">
-                    {wp.jurisdiction} ·{' '}
+                    {wp.sponsor || wp.jurisdiction} ·{' '}
                     <span className="font-mono-num text-teal-300">
                       {getCurrencySymbol(wp.currency)}
                       {fmtM(wp.capex)}m
@@ -278,24 +375,18 @@ export function WorkspaceView({
         </div>
       </div>
 
-      {/* Selected Working Project Detail Header */}
+      {/* Selected Working Project Header */}
       <div className="rounded-xl border border-white/10 bg-[#0b1424] p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-              <span>
-                {project.cojEntity
-                  ? `${project.cojEntity}`
-                  : project.sourceCategory
-                    ? `${project.sourceCategory} · ${project.authorityName}`
-                    : 'Municipal / Sub-Sovereign Mandate'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{project.jurisdiction}</span>
+              <span>{project.jurisdiction || jSpec.label}</span>
               <span aria-hidden="true">·</span>
               <span>{project.sector}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-num">
+              <span>{deliveryLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num text-teal-300">
                 {getCurrencySymbol(project.currency)}
                 {fmtM(project.capex)}m
               </span>
@@ -306,26 +397,43 @@ export function WorkspaceView({
             >
               {project.name}
             </h2>
-            {(project.mfmaClassification || project.gdsPillar || project.greenBondEligible) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs">
-                {project.mfmaClassification && (
-                  <span className="font-medium text-amber-300">
-                    {project.mfmaClassification}
-                  </span>
-                )}
-                {project.gdsPillar && (
-                  <span className="text-slate-300">{project.gdsPillar}</span>
-                )}
-                {project.greenBondEligible && (
-                  <span className="font-semibold text-emerald-300">
-                    ICMA Green Bond Eligible
-                  </span>
-                )}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              <span className="text-slate-200">
+                <strong className="text-teal-300">Sponsor / Promoter: </strong>
+                {project.sponsor || project.authorityName || jSpec.owner}
+              </span>
+              <span
+                className={`font-semibold ${
+                  project.published
+                    ? 'text-emerald-300'
+                    : gate.ok
+                      ? 'text-teal-300'
+                      : 'text-amber-300'
+                }`}
+              >
+                {project.published
+                  ? 'Published to Market'
+                  : gate.ok
+                    ? 'Gate Ready to Publish'
+                    : `In Preparation (${gate.criticalFails.length > 0 ? `${gate.criticalFails.length} critical check(s)` : `readiness ${liveReadiness}/60`})`}
+              </span>
+              {project.greenBondEligible && (
+                <span className="font-semibold text-emerald-300">
+                  ICMA Green Bond Eligible
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('preparation')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Preparation &amp; Publication Gate
+            </button>
             <button
               type="button"
               onClick={() => onOpenBrief(project.id)}
@@ -333,9 +441,272 @@ export function WorkspaceView({
             >
               Executive Brief (1-Pager)
             </button>
-            <ReadinessMeter score={project.readiness} />
+            <ReadinessMeter score={liveReadiness} />
           </div>
         </div>
+      </div>
+
+      {/* v7 CONSORTIUM BUILDER (EPCs/Developers + Capital Providers + Suggested Bundles + Legal Conflict Engine) */}
+      <div className="min-w-0 rounded-xl border border-white/10 bg-[#0b1424] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/8 pb-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-300">
+              <Handshake className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Consortium Builder · Joint Execution + Financing</span>
+            </div>
+            <h3 className="font-display mt-1 text-xl font-medium text-slate-100">
+              Pair Turnkey EPCs / Developers with Capital Providers &amp; ECAs
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Select partners to test statutory compatibility ({jSpec.label}), FX/ECA legality, and combined consortium fit before proposing a transaction room.
+            </p>
+          </div>
+
+          {consortiumEval && (
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="rounded-xl border border-white/10 bg-[#08111e] px-4 py-2 text-right">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Consortium Fit Score
+                </div>
+                <div
+                  className={`font-mono-num text-2xl font-bold ${
+                    consortiumEval.conflicts.length > 0
+                      ? 'text-rose-300'
+                      : consortiumEval.score >= 70
+                        ? 'text-emerald-300'
+                        : 'text-amber-300'
+                  }`}
+                >
+                  {consortiumEval.score}/100
+                </div>
+              </div>
+
+              {onProposeConsortium && (
+                <button
+                  type="button"
+                  onClick={() => onProposeConsortium(project.id)}
+                  disabled={
+                    consortiumEval.devs.length === 0 || consortiumEval.caps.length === 0
+                  }
+                  className="rounded-lg bg-teal-400 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-teal-300 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                >
+                  Propose consortium to parties
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Suggested EPC + ECA Bundles */}
+        {bundles.length > 0 && (
+          <div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Suggested EPC + Home-Country ECA Pairings
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {bundles.map((b) => (
+                <div
+                  key={`${b.d.id}-${b.c.id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#08111e] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-slate-100">
+                      {b.d.name} + {b.c.name}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Fit <span className="font-mono-num text-teal-300">{b.score}/100</span>
+                      {b.blocked ? ' · Direct FX blocked (Use Scen. E local loan)' : ' · Eligible bundle'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => applySuggestedBundle(b.d.id, b.c.id)}
+                    className="rounded border border-teal-400/40 bg-teal-400/12 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-400/20 whitespace-nowrap shrink-0"
+                  >
+                    + Add
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Dual Picker Columns */}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#08111e] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-amber-300">
+                1. Developers, EPCs &amp; Operators ({currentConsortium.epcs.length + currentConsortium.devs.length} selected)
+              </span>
+              <input
+                type="search"
+                aria-label="Filter EPCs in consortium builder"
+                value={epcFilter}
+                onChange={(e) => setEpcFilter(e.target.value)}
+                placeholder="Filter Enza, Kalika, Vinci..."
+                className="w-44 rounded border border-white/10 bg-[#0b1424] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
+              />
+            </div>
+            <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+              {rankedEpcsForBuilder.map(({ d, m }) => {
+                const checked =
+                  currentConsortium.epcs.includes(d.id) || currentConsortium.devs.includes(d.id);
+                return (
+                  <label
+                    key={d.id}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                      checked
+                        ? 'border-amber-400/50 bg-amber-400/10'
+                        : 'border-white/8 bg-[#0b1424] hover:border-white/20'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleBuilderEpc(d.id)}
+                        className="h-3.5 w-3.5 shrink-0 accent-amber-400"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-slate-100">
+                          {d.name}
+                        </span>
+                        <span className="block truncate text-[11px] text-slate-400">
+                          {d.hqCountry} · {d.profileKind || (d.bringsCapital ? 'EPC+developer' : 'EPC')}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="font-mono-num shrink-0 font-semibold text-amber-300">
+                      {m.score}/100
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#08111e] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-teal-300">
+                2. Capital Providers &amp; ECAs ({currentConsortium.caps.length} selected)
+              </span>
+              <input
+                type="search"
+                aria-label="Filter capital providers in consortium builder"
+                value={capFilter}
+                onChange={(e) => setCapFilter(e.target.value)}
+                placeholder="Filter DBSA, AfDB, JBIC..."
+                className="w-44 rounded border border-white/10 bg-[#0b1424] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
+              />
+            </div>
+            <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+              {rankedCapsForBuilder.map(({ c, m }) => {
+                const checked = currentConsortium.caps.includes(c.id);
+                return (
+                  <label
+                    key={c.id}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                      checked
+                        ? 'border-teal-400/50 bg-teal-400/10'
+                        : 'border-white/8 bg-[#0b1424] hover:border-white/20'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleBuilderCap(c.id)}
+                        className="h-3.5 w-3.5 shrink-0 accent-teal-400"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-slate-100">
+                          {c.name}
+                        </span>
+                        <span className="block truncate text-[11px] text-slate-400">
+                          {c.type} · {c.currency}
+                          {!m.eligible ? ' · Legal restriction' : ''}
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      className={`font-mono-num shrink-0 font-semibold ${
+                        m.eligible ? 'text-teal-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {m.score}/100
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Legal Conflicts, Probity Warnings & Structural Gaps */}
+        {consortiumEval &&
+          (consortiumEval.conflicts.length > 0 ||
+            consortiumEval.warns.length > 0 ||
+            consortiumEval.bundles.length > 0 ||
+            consortiumEval.gaps.length > 0) && (
+            <div className="grid gap-3 md:grid-cols-2 text-xs">
+              <div className="space-y-2 rounded-xl border border-white/10 bg-[#08111e] p-4">
+                <div className="font-semibold uppercase tracking-wider text-slate-300">
+                  Statutory &amp; ECA Alignment Readout
+                </div>
+                {consortiumEval.conflicts.map((cf) => (
+                  <div key={cf} className="flex items-start gap-2 text-rose-300">
+                    <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{cf}</span>
+                  </div>
+                ))}
+                {consortiumEval.bundles.map((bn) => (
+                  <div key={bn} className="flex items-start gap-2 text-emerald-300">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{bn}</span>
+                  </div>
+                ))}
+                {consortiumEval.warns.map((wn) => (
+                  <div key={wn} className="flex items-start gap-2 text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{wn}</span>
+                  </div>
+                ))}
+                {consortiumEval.conflicts.length === 0 &&
+                  consortiumEval.warns.length === 0 && (
+                    <p className="text-emerald-300">
+                      No statutory or currency conflicts flagged across selected consortium members.
+                    </p>
+                  )}
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-white/10 bg-[#08111e] p-4">
+                <div className="font-semibold uppercase tracking-wider text-slate-300">
+                  Consortium Structure Gaps ({consortiumEval.gaps.length})
+                </div>
+                {consortiumEval.gaps.map((gp) => (
+                  <div key={gp.t} className="flex items-start justify-between gap-2 text-slate-300">
+                    <span>· {gp.t}</span>
+                    <span
+                      className={`font-mono-num text-[10px] font-semibold uppercase ${
+                        gp.sev === 'critical'
+                          ? 'text-rose-300'
+                          : gp.sev === 'high'
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {gp.sev}
+                    </span>
+                  </div>
+                ))}
+                {currentConsortium.saved && (
+                  <div className="border-t border-white/8 pt-2 text-[11px] text-teal-300">
+                    Last proposed to parties on {currentConsortium.saved}.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
       </div>
 
       {/* 6-Stage Lifecycle Stepper */}
@@ -389,7 +760,7 @@ export function WorkspaceView({
         </div>
       </div>
 
-      {/* Stage Activities + Stage-Matched Capital & EPCs */}
+      {/* Stage Activities + Stage-Matched Capital */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 rounded-xl border border-white/10 bg-[#0b1424] p-6">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -471,41 +842,6 @@ export function WorkspaceView({
               </p>
             )}
           </div>
-
-          <div className="border-t border-white/8 pt-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Top matched Developer / EPC Consortiums
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('epcs')}
-                className="text-xs font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0"
-              >
-                Open EPC Directory →
-              </button>
-            </div>
-            <div className="mt-2.5 space-y-2">
-              {matchedEpcs.map(({ epc, score }) => (
-                <div
-                  key={epc.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold text-slate-100">
-                      {epc.name}
-                    </div>
-                    <div className="truncate text-[11px] text-slate-400">
-                      {epc.hqCountry} · {epc.bringsCapital ? 'Brings Vendor/Equity Capital' : 'Pure Turnkey EPC'}
-                    </div>
-                  </div>
-                  <span className="font-mono-num shrink-0 font-semibold text-amber-300">
-                    {score}/100
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -563,7 +899,6 @@ export function WorkspaceView({
         </div>
       </div>
 
-      {/* Executive-to-Line-Function Technical Collaboration Desk */}
       {onUpdateLineFunctionTask && (
         <LineFunctionPanel
           project={project}
@@ -574,7 +909,6 @@ export function WorkspaceView({
         />
       )}
 
-      {/* Uploaded Project Intake & Line-Function Documents */}
       {project.uploadedDocs && project.uploadedDocs.length > 0 && (
         <div className="min-w-0 rounded-xl border border-white/10 bg-[#0b1424] p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -609,7 +943,6 @@ export function WorkspaceView({
         </div>
       )}
 
-      {/* Socioeconomic Impact Dashboard */}
       <ImpactDashboard project={project} />
 
       {/* Pooled Municipal Bond & Regional SPV Aggregator */}
@@ -618,13 +951,13 @@ export function WorkspaceView({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
               <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Pooled Municipal Bond &amp; Regional SPV Aggregator</span>
+              <span>Pooled Sub-Sovereign Bond &amp; Regional SPV Aggregator</span>
             </div>
             <h3 className="font-display mt-1 text-xl font-medium text-slate-100">
               Bundle smaller sub-sovereign mandates to hit the $150m institutional bond floor
             </h3>
             <p className="mt-1 text-xs text-slate-400">
-              Select 2+ municipal or utility projects and size a GuarantCo / ATIDI / InfraCredit first-loss wrap to quantify coupon compression and create a joint SPV mandate.
+              Select 2+ municipal, county, or utility projects and size a GuarantCo / ATIDI / InfraCredit first-loss wrap to quantify coupon compression.
             </p>
           </div>
           {onCreatePooledSpv && (
@@ -668,7 +1001,7 @@ export function WorkspaceView({
                           {cand.name}
                         </span>
                         <span className="block truncate text-[11px] text-slate-400">
-                          {cand.jurisdiction} · R={cand.readiness}/100
+                          {cand.sponsor || cand.jurisdiction} · R={cand.readiness}/100
                         </span>
                       </span>
                     </span>
@@ -686,7 +1019,7 @@ export function WorkspaceView({
             <div>
               <div className="flex items-center justify-between text-xs">
                 <label htmlFor="pool-first-loss" className="font-semibold text-slate-200">
-                  GuarantCo / ATIDI First-Loss Credit Wrap
+                  First-Loss Partial Credit Guarantee
                 </label>
                 <span className="font-mono-num font-bold text-amber-300">
                   {firstLossPct}% coverage
@@ -786,9 +1119,11 @@ export function WorkspaceView({
               <EvidenceText level="inferred" />
             </div>
             <p className="mt-1.5 text-sm text-slate-200">
-              {criticalGaps > 0
-                ? `Prioritise closing ${criticalGaps} critical bankability gap(s) using preparation grants while verifying municipal borrowing headroom in Legal & compliance.`
-                : 'Critical gaps addressed — launch the Scenarios Wizard and shortlist capital + EPC consortium leads in Matches & Deal Rooms.'}
+              {!gate.ok
+                ? `Clear ${gate.criticalFails.length > 0 ? `${gate.criticalFails.length} failing critical check(s)` : `readiness (${liveReadiness}/60)`} inside Preparation & Publication Gate before publishing to market.`
+                : criticalGaps > 0
+                  ? `Prioritise closing ${criticalGaps} critical bankability gap(s) using preparation grants while verifying tier borrowing headroom.`
+                  : 'Preparation gate cleared — launch Scenarios A–E and convene Capital + EPC parties in Deal Rooms.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

@@ -81,8 +81,11 @@ export function CojHubView({
 
   return (
     <section aria-labelledby="coj-hub-heading" className="min-w-0 space-y-8">
+      <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-2.5 text-xs text-amber-200">
+        <strong>SA Metropolitan Case Study (Optional):</strong> Deep-dive illustration of municipal MOE ring-fencing, NRW loss recovery, and JSE Green Bond compliance using the City of Johannesburg — switch to any of 87 global jurisdictions in Legal, Public Data, or Projects DB.
+      </div>
       <SectionHeader
-        title={`${COJ_BRAND.cityName} · Capital & MOE Structuring Hub`}
+        title={`${COJ_BRAND.cityName} · SA Metro Case Study Hub`}
         hint={`${COJ_BRAND.tagline} · ${COJ_BRAND.motto} · ${COJ_BRAND.strategicFramework}`}
         action={
           <div className="flex flex-wrap gap-2">
@@ -91,7 +94,7 @@ export function CojHubView({
               onClick={() => onNavigate('publicdata')}
               className="rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5 whitespace-nowrap shrink-0"
             >
-              Inspect JHB Treasury Public Data
+              Inspect Public Data Observatory
             </button>
             <button
               type="button"

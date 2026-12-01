@@ -5,7 +5,7 @@ import type { CapitalProvider } from '../types/capital';
 import {
   extractProviderCountries,
   filterProviders,
-  importProvidersFromCSV,
+  importProvidersFromCSVNormalized,
   serializeCapitalCSV,
 } from '../utils/finance';
 import {
@@ -62,7 +62,6 @@ export function CapitalExplorerView({
   const [segment, setSegment] = useState<OverlookedSegment>('all');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Live grounded fund discovery
   const [aiFundQuery, setAiFundQuery] = useState('');
   const [aiFundLoading, setAiFundLoading] = useState(false);
   const [aiFundError, setAiFundError] = useState<string | null>(null);
@@ -128,7 +127,7 @@ export function CapitalExplorerView({
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result || '');
-      const imported = importProvidersFromCSV(text, providers.length);
+      const imported = importProvidersFromCSVNormalized(text, providers.length);
       onImportProviders(imported);
     };
     reader.readAsText(file);
@@ -147,7 +146,7 @@ export function CapitalExplorerView({
         body: JSON.stringify({
           query: aiFundQuery.trim(),
           scope: 'capital',
-          country: 'Africa',
+          country: country !== 'all' ? country : 'Global / Emerging Markets',
           sector: 'Infrastructure',
         }),
       });
@@ -169,7 +168,7 @@ export function CapitalExplorerView({
     <section aria-labelledby="capital-heading" className="space-y-6">
       <SectionHeader
         title="Global capital explorer"
-        hint={`${providers.length} institutional providers across 11 capital categories · ${overlookedCount} non-traditional & overlooked windows highlighted`}
+        hint={`${providers.length} institutional providers & ECAs across Africa, South Asia & global corridors · ${overlookedCount} non-traditional windows · unverified tickets marked honestly`}
         action={
           <div className="flex flex-wrap gap-2">
             {onOpenOnboard && (
@@ -213,14 +212,13 @@ export function CapitalExplorerView({
         }
       />
 
-      {/* Non-traditional / Overlooked Capital Spotlight Filter */}
       <div className="rounded-xl border border-violet-400/20 bg-violet-400/[0.04] p-4">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-violet-300">
             Uncover Overlooked &amp; Non-Traditional Capital Pockets
           </span>
           <span className="text-[11px] text-slate-400">
-            Focus beyond commercial banks: municipal PPFs, local-currency guarantees, Arab/South-South DFIs &amp; carbon/foundation facilities
+            Focus beyond commercial banks: municipal PPFs, local-currency guarantees, Gulf/Arab/South-South DFIs &amp; carbon/climate facilities
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -244,7 +242,6 @@ export function CapitalExplorerView({
         </div>
       </div>
 
-      {/* 11 Interactive Category Tiles */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <button
           type="button"
@@ -288,7 +285,6 @@ export function CapitalExplorerView({
         })}
       </div>
 
-      {/* Filters */}
       <div className="grid gap-3 rounded-xl border border-white/10 bg-[#0b1424] p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <div>
           <label
@@ -307,7 +303,7 @@ export function CapitalExplorerView({
                 onClearInitialSearch();
               }
             }}
-            placeholder="Providers, sectors, countries..."
+            placeholder="Providers, ECAs, sectors, Nepal..."
             className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
           />
         </div>
@@ -424,7 +420,6 @@ export function CapitalExplorerView({
         </div>
       </div>
 
-      {/* Live Web-Grounded Funding Call Finder */}
       <div className="rounded-xl border border-white/10 bg-[#091322] p-4">
         <form onSubmit={handleLiveFundSearch} className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-300 shrink-0">
@@ -440,7 +435,7 @@ export function CapitalExplorerView({
               type="text"
               value={aiFundQuery}
               onChange={(e) => setAiFundQuery(e.target.value)}
-              placeholder="Search live web for open DFI calls, green grants, or Islamic / sovereign windows..."
+              placeholder="Search live web for open DFI calls, ADB Nepal windows, or ECAs..."
               className="w-full rounded-lg border border-white/10 bg-white/[0.04] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
             />
           </div>
@@ -485,7 +480,7 @@ export function CapitalExplorerView({
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
         <div className="flex flex-wrap items-center gap-4">
           <span className="font-mono-num">
-            {filtered.length} of {providers.length} verified institutional providers
+            {filtered.length} of {providers.length} institutional providers
           </span>
           {country !== 'all' && (
             <label className="flex cursor-pointer items-center gap-2 text-slate-300 select-none">
@@ -495,7 +490,7 @@ export function CapitalExplorerView({
                 onChange={(e) => setIncludeBroadMandates(e.target.checked)}
                 className="h-3.5 w-3.5 rounded accent-teal-400"
               />
-              <span>Include Global / Pan-African mandates eligible in {country}</span>
+              <span>Include Global / Regional mandates eligible in {country}</span>
             </label>
           )}
         </div>
@@ -525,108 +520,122 @@ export function CapitalExplorerView({
         )}
       </div>
 
-      {/* Providers Grid */}
       {filtered.length > 0 ? (
         <div className="grid gap-5 md:grid-cols-2">
-          {filtered.map((c) => (
-            <article
-              key={c.id}
-              className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-6"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-violet-300">
-                      <span>{c.category}</span>
-                      {c.nontraditionalTag && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-amber-300">{c.nontraditionalTag}</span>
-                        </>
-                      )}
-                    </div>
-                    <h3 className="mt-0.5 text-base font-semibold text-slate-100">
-                      {c.name}
-                    </h3>
-                    <div className="mt-0.5 text-xs text-slate-400">
-                      {c.type}
-                      {c.hqCountry ? ` · HQ: ${c.hqCountry}` : ''}
-                    </div>
-                  </div>
-                  <EvidenceText level={c.confidence} />
-                </div>
+          {filtered.map((c) => {
+            const ticketDisplay =
+              !c.officialUrl && !c.kyc?.onboardedByUser && c.ticketIndicative
+                ? `Not yet verified (indicative ${c.ticketIndicative})`
+                : c.ticket;
 
-                <p className="mt-3 text-sm text-slate-300">{c.desc}</p>
-
-                <div className="mt-2.5 text-xs text-slate-400">
-                  Stages:{' '}
-                  <span className="text-slate-200">
-                    {c.stages.map((s) => STAGE_LABEL[s] || s).join(' · ')}
-                  </span>
-                  <span className="mx-1.5" aria-hidden="true">
-                    /
-                  </span>
-                  Geographies:{' '}
-                  <span className="text-slate-200">{c.geographies.join(', ')}</span>
-                </div>
-
-                <dl className="mt-4 grid grid-cols-3 gap-3 border-y border-white/8 py-3">
-                  <div>
-                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Ticket
-                    </dt>
-                    <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
-                      {c.ticket}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Currency
-                    </dt>
-                    <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
-                      {c.currency}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Sectors
-                    </dt>
-                    <dd className="mt-0.5 text-xs font-semibold text-slate-200">
-                      {c.sectors.join(', ')}
-                    </dd>
-                  </div>
-                </dl>
-
-                <p className="mt-3 text-xs leading-relaxed text-slate-300">
-                  <strong className="text-slate-100">Eligibility:</strong> {c.legal}
-                </p>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            return (
+              <article
+                key={c.id}
+                className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-6"
+              >
                 <div>
-                  <span>
-                    Source: {c.source} · Verified {c.verified}
-                  </span>
-                  {c.kyc?.onboardedByUser && (
-                    <span className="ml-2 font-semibold text-emerald-300">
-                      · KYC Verified ({c.kyc.regulatoryAuthority})
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-violet-300">
+                        <span>{c.category}</span>
+                        {c.nontraditionalTag && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-amber-300">{c.nontraditionalTag}</span>
+                          </>
+                        )}
+                        {c.sovereignOnly && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-rose-300">Sovereign window only</span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="mt-0.5 text-base font-semibold text-slate-100">
+                        {c.name}
+                      </h3>
+                      <div className="mt-0.5 text-xs text-slate-400">
+                        {c.type}
+                        {c.hqCountry ? ` · HQ: ${c.hqCountry}` : ''}
+                      </div>
+                    </div>
+                    <EvidenceText level={c.confidence} />
+                  </div>
+
+                  <p className="mt-3 text-sm text-slate-300">{c.desc}</p>
+
+                  <div className="mt-2.5 text-xs text-slate-400">
+                    Stages:{' '}
+                    <span className="text-slate-200">
+                      {c.stages.map((s) => STAGE_LABEL[s] || s).join(' · ')}
                     </span>
+                    <span className="mx-1.5" aria-hidden="true">
+                      /
+                    </span>
+                    Geographies:{' '}
+                    <span className="text-slate-200">{c.geographies.join(', ')}</span>
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-3 gap-3 border-y border-white/8 py-3">
+                    <div>
+                      <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Ticket
+                      </dt>
+                      <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
+                        {ticketDisplay}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Currency
+                      </dt>
+                      <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
+                        {c.currency}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Sectors
+                      </dt>
+                      <dd className="mt-0.5 text-xs font-semibold text-slate-200">
+                        {c.sectors.join(', ')}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                    <strong className="text-slate-100">Eligibility:</strong> {c.legal}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <div>
+                    <span>
+                      Source: {c.source} · {c.verified ? `Verified ${c.verified}` : 'Mandate verification pending'}
+                    </span>
+                    {c.kyc?.onboardedByUser && (
+                      <span className="ml-2 font-semibold text-emerald-300">
+                        · KYC Verified ({c.kyc.regulatoryAuthority})
+                      </span>
+                    )}
+                  </div>
+                  {c.officialUrl ? (
+                    <a
+                      href={c.officialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-teal-300 hover:text-teal-200"
+                    >
+                      <span>Official portal</span>
+                      <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="text-amber-300/80">Portal link not yet verified</span>
                   )}
                 </div>
-                {c.officialUrl && (
-                  <a
-                    href={c.officialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-teal-300 hover:text-teal-200"
-                  >
-                    <span>Official portal</span>
-                    <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-                  </a>
-                )}
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="rounded-xl border border-white/10 bg-[#0b1424] p-12 text-center">
@@ -639,20 +648,15 @@ export function CapitalExplorerView({
         </div>
       )}
 
-      {/* Database Growth Methodology */}
       <div className="rounded-xl border border-teal-400/20 bg-teal-400/[0.04] p-6">
         <h3 className="text-sm font-semibold text-teal-300">
-          How the provider database grows
+          Evidence &amp; verification policy
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          1) <strong className="text-slate-100">Seed non-traditional capital</strong> from
-          sub-sovereign preparation facilities, Arab/Islamic DFIs, South-South ECAs, local-currency
-          guarantors, and climate/carbon funds — tagged with evidence provenance. 2){' '}
-          <strong className="text-slate-100">Import in bulk</strong> via CSV (columns: name,
-          category, type, ticket, currency, geographies, sectors, stages, description, eligibility,
-          source). 3) <strong className="text-slate-100">Self-register</strong> mandates
-          directly. 4) <strong className="text-slate-100">Live Official Portal Discovery</strong>{' '}
-          surfaces fresh DFI and catalytic funding windows via web-grounded search.
+          Every facility imported via CSV runs through <code className="text-teal-200">normaliseCapitalEvidence()</code>:
+          unverified ticket ranges without an official portal URL display{' '}
+          <strong className="text-slate-100">Not yet verified</strong> rather than asserting committed availability,
+          while preserving indicative scale for matching.
         </p>
       </div>
     </section>

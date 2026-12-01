@@ -1,4 +1,4 @@
-import { CAT_DEF, CATS, KEY_TO_DISPLAY, NAME_TO_KEY, STAGE_LABEL } from '../data/capitalData';
+import { CAT_DEF, CATS, KEY_TO_DISPLAY, NAME_TO_KEY, normaliseCapitalEvidence, STAGE_LABEL } from '../data/capitalData';
 import type {
   CapitalProvider,
   FinancingScenario,
@@ -51,6 +51,66 @@ export function computeScenario(
   });
 
   return { annual, total, fxExposed, debt, grant, interest };
+}
+
+export function computeScenarioExtended(
+  sc: FinancingScenario,
+  shockPct = 0,
+  bps = 0,
+  capex = 420e6,
+  discountRate = 0.1
+): ScenarioResult {
+  let peak = 0;
+  let total = 0;
+  let fxExposed = 0;
+  let debt = 0;
+  let grant = 0;
+  let interest = 0;
+  let fees = 0;
+  let pv = 0;
+  const years: Record<number, number> = {};
+
+  sc.components.forEach((c) => {
+    const share = c.share ?? c.amount / 420e6;
+    const base = share * capex;
+    if (c.grant) {
+      grant += base;
+      return;
+    }
+    const isFx = c.fx ?? c.ccy !== 'ZAR';
+    const amt = base * (isFx ? 1 + shockPct / 100 : 1);
+    const rate = c.rate + ((c.fl || 0) * bps) / 10000;
+    debt += amt;
+    if (isFx) fxExposed += amt;
+
+    const fee = amt * (c.fee || 0);
+    fees += fee;
+    pv += fee;
+
+    const g = c.grace || 0;
+    const n = Math.max(0, c.years - g);
+    const ann = annuity(amt, rate, n);
+    for (let y = 1; y <= c.years; y++) {
+      const cf = y <= g ? amt * rate : ann;
+      years[y] = (years[y] || 0) + cf;
+      pv += cf / Math.pow(1 + discountRate, y);
+      total += cf;
+    }
+    interest += amt * rate * g + ann * n - amt;
+  });
+
+  const yearVals = Object.values(years);
+  peak = yearVals.length ? Math.max(0, ...yearVals) : 0;
+  return {
+    annual: peak,
+    total: total + fees,
+    fxExposed,
+    debt,
+    grant,
+    interest,
+    fees,
+    pv,
+  };
 }
 
 export function scoreMatch(project: Project, capital: CapitalProvider): number {
@@ -215,6 +275,15 @@ export function importProvidersFromCSV(
   return imported;
 }
 
+export function importProvidersFromCSVNormalized(
+  csvText: string,
+  existingCount: number
+): CapitalProvider[] {
+  return importProvidersFromCSV(csvText, existingCount).map((c) =>
+    normaliseCapitalEvidence(c)
+  );
+}
+
 const COUNTRY_ALIAS_GROUPS: string[][] = [
   ['USA', 'United States', 'United States of America', 'US'],
   ['CAN', 'Canada'],
@@ -241,8 +310,22 @@ const COUNTRY_ALIAS_GROUPS: string[][] = [
   ['SGP', 'Singapore'],
   ['AUS', 'Australia'],
   ['IDN', 'Indonesia'],
+  ['Nepal', 'NPL'],
+  ['Vietnam', 'VNM'],
+  ['Philippines', 'PHL'],
+  ['Bangladesh', 'BGD'],
+  ['Pakistan', 'PAK'],
+  ['Sri Lanka', 'LKA'],
+  ['Thailand', 'THA'],
+  ['Mexico', 'MEX'],
+  ['Brazil', 'BRA'],
+  ['Chile', 'CHL'],
+  ['Colombia', 'COL'],
+  ['Peru', 'PER'],
+  ['Jordan', 'JOR'],
+  ['Oman', 'OMN'],
   ['ZAF', 'South Africa'],
-  ['DRC', 'Dem. Rep. Congo', 'Democratic Republic of Congo', 'COD'],
+  ['DRC', 'Dem. Rep. Congo', 'Democratic Republic of Congo', 'COD', 'DR Congo'],
   ['Tanzania', 'United Republic of Tanzania'],
   ["Côte d'Ivoire", "Cote d'Ivoire"],
 ];

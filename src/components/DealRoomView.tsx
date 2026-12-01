@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FileCheck2, FileText, HardHat, Upload } from 'lucide-react';
+import { AlertTriangle, FileCheck2, FileText, HardHat, Upload } from 'lucide-react';
+import { isPPPModel } from '../data/globalJurisdictions';
 import type {
   CapitalProvider,
   DealDocumentKind,
@@ -36,7 +37,9 @@ const NEXT_STAGE_DOC: Partial<
   >
 > = {
   interest: { docKind: 'nda', label: 'Review & Execute NDA' },
+  eoi: { docKind: 'nda', label: 'Review & Execute NDA' },
   nda: { docKind: 'termsheet', label: 'Draft & Issue Term Sheet' },
+  data: { docKind: 'termsheet', label: 'Draft & Issue Term Sheet' },
   terms: { docKind: 'closememo', label: 'Review & Sign Close Memo' },
 };
 
@@ -90,9 +93,31 @@ export function DealRoomView({
   const rooms = Object.entries(engagements)
     .filter(([, eng]) => eng.status !== 'none')
     .map(([key, eng]) => {
-      const [pid, cid] = key.split('-');
+      const parts = key.split('-');
+      const pid = eng.pid || parts[0];
+      const cid = eng.partyId || parts.slice(1).join('-');
       const project = projects[pid];
-      const capital = capitalProviders.find((c) => c.id === cid);
+      const epcLead = epcContractors.find((e) => e.id === cid || e.id === eng.epcPartnerId);
+      const capital =
+        capitalProviders.find((c) => c.id === cid) ||
+        (epcLead
+          ? ({
+              id: epcLead.id,
+              name: epcLead.name,
+              category: epcLead.category,
+              type: epcLead.profileKind || 'EPC / Consortium Developer',
+              desc: epcLead.capitalNote || epcLead.flagshipTrackRecord,
+              ticket: epcLead.ticketCapacityUsdM,
+              currency: 'USD',
+              stages: ['structuring', 'construction'],
+              sectors: epcLead.sectors,
+              confidence: epcLead.confidence,
+              legal: epcLead.complianceNotes,
+              source: 'Developer / EPC Consortium Proposal',
+              verified: null,
+              geographies: epcLead.activeRegions,
+            } as CapitalProvider)
+          : undefined);
       return { key, project, capital, eng };
     })
     .filter((r) => r.project && r.capital);
@@ -132,6 +157,7 @@ export function DealRoomView({
             const nextAction = NEXT_STAGE_DOC[eng.status];
             const isNdaOrLater =
               eng.status === 'nda' ||
+              eng.status === 'data' ||
               eng.status === 'terms' ||
               eng.status === 'closed';
             const isTermsOrLater =
@@ -168,8 +194,10 @@ export function DealRoomView({
                     </h3>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       <span>
-                        Borrower:{' '}
-                        <strong className="text-slate-200">{project.authorityName || project.jurisdiction}</strong>
+                        Sponsor / Promoter:{' '}
+                        <strong className="text-slate-100">
+                          {project.sponsor || project.authorityName || project.jurisdiction}
+                        </strong>
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>
@@ -195,6 +223,19 @@ export function DealRoomView({
                     <EngagementText status={eng.status} />
                   </div>
                 </div>
+
+                {(eng.unsolicited || (project.unsolicited && isPPPModel(project.deliveryModel))) && (
+                  <div
+                    role="note"
+                    className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3.5 py-2.5 text-xs text-amber-200"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                    <div>
+                      <strong className="font-semibold">Unsolicited PPP statutory warning:</strong>{' '}
+                      Host PPP procurement laws frequently restrict, require Swiss-challenge open bidding for, or mandate Treasury/Cabinet clearance on unsolicited consortium proposals. Verify jurisdiction rules in Legal &amp; Compliance before binding commitments.
+                    </div>
+                  </div>
+                )}
 
                 {/* Consortium EPC Assignment Strip */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#08111e] px-3.5 py-2.5 text-xs">

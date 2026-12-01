@@ -11,13 +11,16 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { STAGE_LABEL, STAGE_ORDER } from '../data/capitalData';
-import type { CapitalProvider, Project, TabId } from '../types/capital';
+import { DELIVERY_MODELS, getJurisdiction } from '../data/globalJurisdictions';
+import type { CapitalProvider, PrepState, Project, TabId } from '../types/capital';
 import { generateProjectBriefPdf } from '../utils/briefPdf';
+import { buildPrepState, computeReadiness } from '../utils/prepEngine';
 import { buildProjectBrief } from '../utils/projectBrief';
 import { EvidenceText, ReadinessMeter, SeverityText } from './SharedUI';
 
 interface ProjectBriefModalProps {
   project: Project | null;
+  prepState?: PrepState;
   capitalProviders: CapitalProvider[];
   onClose: () => void;
   onOpenWorkspace: (projectId: string) => void;
@@ -27,6 +30,7 @@ interface ProjectBriefModalProps {
 
 export function ProjectBriefModal({
   project,
+  prepState,
   capitalProviders,
   onClose,
   onOpenWorkspace,
@@ -64,6 +68,13 @@ export function ProjectBriefModal({
 
   if (!project || !brief) return null;
 
+  const prep = prepState || buildPrepState(project);
+  const liveReadiness = computeReadiness(project, prep);
+  const jSpec = getJurisdiction(project.jkey);
+  const deliveryLabel = project.deliveryModel
+    ? DELIVERY_MODELS[project.deliveryModel]?.label
+    : 'Not specified';
+
   const handleDownloadBrief = () => {
     const blob = new Blob([brief.plainTextReport], {
       type: 'text/plain;charset=utf-8;',
@@ -94,7 +105,7 @@ export function ProjectBriefModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: `${project.name} ${project.jurisdiction} financing tender DFI co-financing status`,
+          query: `${project.name} ${project.sponsor} ${project.jurisdiction} financing tender DFI co-financing status`,
           scope: 'projects',
           country: project.jurisdiction,
           sector: project.sector,
@@ -123,7 +134,6 @@ export function ProjectBriefModal({
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm sm:p-6 print:static print:bg-white print:p-0"
     >
       <div className="my-4 w-full max-w-5xl rounded-2xl border border-white/15 bg-[#0a1424] shadow-2xl print:my-0 print:max-w-none print:border-0 print:bg-white print:text-slate-900 print:shadow-none">
-        {/* Sticky Institutional Toolbar */}
         <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-white/10 bg-[#08111e]/95 px-6 py-4 backdrop-blur-md print:hidden">
           <div className="flex items-center gap-2.5">
             <FileText className="h-4 w-4 text-teal-300" aria-hidden="true" />
@@ -174,20 +184,20 @@ export function ProjectBriefModal({
           </div>
         )}
 
-        {/* Executive One-Pager+ Document Body */}
         <div className="space-y-7 p-6 sm:p-8">
-          {/* Header Block */}
           <header className="border-b border-white/12 pb-6">
             <div className="flex flex-wrap items-start justify-between gap-5">
               <div className="max-w-3xl space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="rounded bg-amber-300/15 px-2 py-0.5 font-semibold text-amber-300">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                  <span className="font-semibold text-amber-300">
                     {brief.classification}
                   </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-300">{project.jurisdiction}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-300">{project.sector}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{project.jurisdiction || jSpec.label}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{project.sector}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{deliveryLabel}</span>
                 </div>
 
                 <h2
@@ -197,21 +207,23 @@ export function ProjectBriefModal({
                   {project.name}
                 </h2>
 
-                {project.authorityName && (
-                  <p className="text-xs text-slate-400">
-                    Implementing / Registry Authority:{' '}
-                    <span className="font-semibold text-slate-200">
-                      {project.authorityName}
-                    </span>
-                    {project.agendaAlignment ? ` · ${project.agendaAlignment}` : ''}
+                <div className="space-y-0.5 text-xs">
+                  <p className="text-slate-200">
+                    <span className="font-semibold text-teal-300">Sponsor / Promoter: </span>
+                    <span className="font-semibold">{project.sponsor || project.authorityName || jSpec.owner}</span>
                   </p>
-                )}
+                  {(project.authorityName || project.agendaAlignment) && (
+                    <p className="text-slate-400">
+                      {project.authorityName && `Registry / Authority: ${project.authorityName}`}
+                      {project.agendaAlignment ? ` · ${project.agendaAlignment}` : ''}
+                    </p>
+                  )}
+                </div>
               </div>
 
-              <ReadinessMeter score={project.readiness} />
+              <ReadinessMeter score={liveReadiness} />
             </div>
 
-            {/* Key Deal Metrics Strip */}
             <dl className="mt-6 grid grid-cols-2 gap-4 rounded-xl border border-white/10 bg-[#07101d] p-4 sm:grid-cols-5">
               <div>
                 <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -231,10 +243,10 @@ export function ProjectBriefModal({
               </div>
               <div>
                 <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Readiness Tier
+                  Market Status
                 </dt>
                 <dd className="mt-1 text-sm font-semibold text-slate-100">
-                  {brief.readinessTier}
+                  {project.published ? 'Published' : 'In Preparation'}
                 </dd>
               </div>
               <div>
@@ -256,7 +268,6 @@ export function ProjectBriefModal({
             </dl>
           </header>
 
-          {/* Optional Live Grounded Intelligence Callout */}
           {liveError && (
             <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-200">
               {liveError}
@@ -290,7 +301,6 @@ export function ProjectBriefModal({
             </section>
           )}
 
-          {/* 1. Executive Thesis */}
           <section className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-300">
               01 · Executive Investment Thesis &amp; Asset Mandate
@@ -300,7 +310,6 @@ export function ProjectBriefModal({
             </p>
           </section>
 
-          {/* 2. Indicative Blended Capital Stack & Sources/Uses */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-300">
@@ -358,7 +367,6 @@ export function ProjectBriefModal({
             </div>
           </section>
 
-          {/* 3. Lifecycle Progression & Statutory Legal Authority */}
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="rounded-xl border border-white/10 bg-[#07101d] p-5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-300">
@@ -373,7 +381,7 @@ export function ProjectBriefModal({
                   <div key={rule.q} className="py-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-100">{rule.q}</span>
-                      <span className="font-mono-num rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                      <span className="font-mono-num text-[10px] font-semibold uppercase text-amber-300">
                         {rule.status}
                       </span>
                     </div>
@@ -460,7 +468,6 @@ export function ProjectBriefModal({
             </section>
           </div>
 
-          {/* 5. Bankability Risk Register */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-300">
               05 · Bankability Gap &amp; Mitigation Register
@@ -495,10 +502,9 @@ export function ProjectBriefModal({
             </div>
           </section>
 
-          {/* 6. Pre-Screened Institutional Counterparties */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-300">
-              06 · Pre-Screened Real Institutional Capital Counterparties (Top {brief.matchedProviders.length})
+              06 · Pre-Screened Institutional Capital Counterparties (Top {brief.matchedProviders.length})
             </h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {brief.matchedProviders.map(({ provider, score, overlookedHighlight }) => (
@@ -510,7 +516,7 @@ export function ProjectBriefModal({
                     <div className="text-[11px] font-semibold text-violet-300">
                       {provider.category}
                     </div>
-                    <span className="font-mono-num rounded bg-teal-400/15 px-2 py-0.5 text-[11px] font-bold text-teal-300">
+                    <span className="font-mono-num text-[11px] font-bold text-teal-300">
                       {score}/100
                     </span>
                   </div>
@@ -537,7 +543,6 @@ export function ProjectBriefModal({
             </div>
           </section>
 
-          {/* 7. 90-Day Transaction Execution Roadmap */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-300">
               07 · 90-Day Transaction Execution Roadmap
@@ -570,7 +575,6 @@ export function ProjectBriefModal({
             </div>
           </section>
 
-          {/* Footer Action Bar */}
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/12 pt-5 print:hidden">
             <p className="max-w-xl text-[11px] text-slate-400">
               Decision-support Investment Brief generated from verified institutional facility

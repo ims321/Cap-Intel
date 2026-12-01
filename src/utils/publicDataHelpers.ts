@@ -567,6 +567,8 @@ export function mapWorldBankProjectsResponse(raw: unknown): {
       const amtStr = String(p.totalamt || p.curr_total_commitment || '0');
       const amt = parseNumericCell(amtStr);
       const rawUrl = typeof p.url === 'string' ? p.url : `https://projects.worldbank.org/en/projects-operations/project-detail/${id}`;
+      const borrower = String(p.borrower || p.impagency || 'National Authority');
+      const impagency = p.impagency ? String(p.impagency) : undefined;
       return {
         id,
         name: String(p.project_name || 'Untitled Project'),
@@ -582,7 +584,10 @@ export function mapWorldBankProjectsResponse(raw: unknown): {
         totalCommitmentUsd: amt,
         sectorName: String(sector1?.Name || 'Infrastructure'),
         lendingInstrument: String(p.lendinginstr || 'Investment Project Financing'),
-        borrower: String(p.borrower || p.impagency || 'National Authority'),
+        borrower,
+        sponsor: borrower,
+        implementingAgency: impagency,
+        sourceSystem: 'World Bank Operations API v2',
         projectUrl: sanitizeHttpUrl(rawUrl),
       };
     });

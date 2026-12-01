@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
 import {
+  fetchLiveGlobalProjects,
   getCountryPublicDetail,
   getPublicCountriesOverview,
   getSouthAfricaMunicipalities,
@@ -103,13 +104,15 @@ async function startServer() {
         { country: 'South Africa', iso3: 'ZAF', benchmarkLabel: 'SAGB 10Y', yield10yPct: Number((10.15 + drift * 0.25).toFixed(2)), dfiConcessionalPct: 6.45, commercialLocalPct: 11.15 },
         { country: 'Kenya', iso3: 'KEN', benchmarkLabel: 'IFB 10Y', yield10yPct: Number((13.4 + drift * 0.3).toFixed(2)), dfiConcessionalPct: 6.7, commercialLocalPct: 14.2 },
         { country: 'Nigeria', iso3: 'NGA', benchmarkLabel: 'FGN 10Y', yield10yPct: Number((18.6 + drift * 0.35).toFixed(2)), dfiConcessionalPct: 7.1, commercialLocalPct: 19.4 },
-        { country: 'Morocco', iso3: 'MAR', benchmarkLabel: 'BDT 10Y', yield10yPct: Number((3.85 + drift * 0.1).toFixed(2)), dfiConcessionalPct: 4.9, commercialLocalPct: 6.4 },
+        { country: 'Nepal', iso3: 'NPL', benchmarkLabel: 'NRB Dev Bond', yield10yPct: Number((8.95 + drift * 0.15).toFixed(2)), dfiConcessionalPct: 2.1, commercialLocalPct: 10.6 },
+        { country: 'India', iso3: 'IND', benchmarkLabel: 'IGB 10Y', yield10yPct: Number((6.85 + drift * 0.12).toFixed(2)), dfiConcessionalPct: 5.15, commercialLocalPct: 8.65 },
         { country: 'United States', iso3: 'USA', benchmarkLabel: 'UST 10Y', yield10yPct: Number((4.18 + drift * 0.12).toFixed(2)), dfiConcessionalPct: 5.4, commercialLocalPct: 6.85 },
       ],
       fxSwapSpreads: [
         { currency: 'ZAR', tcxSwapBps: 155, tenor: '10Y XCCY' },
         { currency: 'KES', tcxSwapBps: 390, tenor: '7Y XCCY' },
         { currency: 'NGN', tcxSwapBps: 740, tenor: '5Y NDF/Swap' },
+        { currency: 'NPR', tcxSwapBps: 310, tenor: 'INR-pegged FX Desk' },
         { currency: 'ZMW', tcxSwapBps: 520, tenor: '7Y XCCY' },
         { currency: 'EGP', tcxSwapBps: 610, tenor: '5Y Swap' },
       ],
@@ -125,6 +128,15 @@ async function startServer() {
         },
         {
           id: 'sig-2',
+          country: 'Nepal',
+          countryKey: 'Nepal',
+          headline: 'HIDCL / NIFRA Cross-Border Hydropower & Transmission Syndication',
+          signalType: 'DFI + NPR Blend',
+          impact: 'FITTA 2019 & IBN PPP framework enabling NPR/USD blended packages for clean power & water',
+          urgency: 'Active',
+        },
+        {
+          id: 'sig-3',
           country: 'Kenya',
           countryKey: 'Kenya',
           headline: 'County Climate Resilience & Geothermal Blending Desk',
@@ -133,28 +145,34 @@ async function startServer() {
           urgency: 'Active',
         },
         {
-          id: 'sig-3',
-          country: 'DRC',
-          countryKey: 'DRC',
-          headline: 'Lobito & Critical Minerals Logistics Corridor Guarantees',
-          signalType: 'ECA / PRI',
-          impact: 'US DFC & MIGA political risk coverage prioritized for rail/hydro packages',
-          urgency: 'Active',
-        },
-        {
           id: 'sig-4',
-          country: 'Zambia',
-          countryKey: 'Zambia',
-          headline: 'SADC Regional Transmission Interconnector Facility',
-          signalType: 'Regional DFI',
-          impact: 'DBSA + World Bank IPF technical preparation co-financing available',
+          country: 'India',
+          countryKey: 'India',
+          headline: 'NaBFID & DEA Viability Gap Funding (VGF) Window',
+          signalType: 'Public / Bond',
+          impact: 'Long-tenor INR project finance + SEBI-listed ULB municipal bond refinancing',
           urgency: 'Moderate',
         },
       ],
     });
   });
 
-  // Live African Public Sub-National & Municipal Fiscal Data Endpoints
+  // Live Global & African Multi-Source Infrastructure Pipeline Feed (World Bank + IATI/AfDB)
+  app.get('/api/live-projects', async (req, res) => {
+    try {
+      const country = typeof req.query.country === 'string' ? req.query.country : undefined;
+      const payload = await fetchLiveGlobalProjects(country);
+      res.json(payload);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Failed to query live global project registries.';
+      res.status(502).json({ error: msg });
+    }
+  });
+
+  // Live Public Sub-National & Municipal Fiscal Data Endpoints
   app.get('/api/public-data/countries', async (_req, res) => {
     try {
       const payload = await getPublicCountriesOverview();
@@ -202,7 +220,7 @@ async function startServer() {
   app.get('/api/public-data/country/:iso3', async (req, res) => {
     const iso3 = String(req.params.iso3 || '').trim().toUpperCase();
     if (!SUPPORTED_COUNTRY_ISO3.has(iso3)) {
-      res.status(400).json({ error: 'Unsupported African country ISO3 code.' });
+      res.status(400).json({ error: 'Unsupported country ISO3 code.' });
       return;
     }
     try {
@@ -239,7 +257,7 @@ async function startServer() {
 
     try {
       const prompt = [
-        `You are an infrastructure capital strategist advising on Sub-Saharan African infrastructure financing.`,
+        `You are an institutional infrastructure capital strategist advising on global emerging and municipal infrastructure financing (across Africa's 54 countries, Nepal, India, Asia-Pacific, Europe, Middle East, and the Americas).`,
         `User Preferences:`,
         `- Target Country: ${targetCountry}`,
         `- Sector: ${sector}`,
@@ -247,8 +265,8 @@ async function startServer() {
         `- Optimization Priority: ${priority}`,
         `Historical Flow Context (illustrative corridors): ${JSON.stringify(historicalFlows).slice(0, 2200)}`,
         `Available Providers Sample: ${JSON.stringify(candidateProviders).slice(0, 3000)}`,
-        `Task: Recommend 3 optimal capital routing corridors (each linking a source market key from [USA, CAN, GBR, DEU, FRA, CHN, JPN, KOR, India, SGP, AUS, NLD, SWE, NOR, CHE, ESP, ITA, ARE, SAU, QAT, ZAF, Brazil] to the target country key) and 3 under-utilized "hidden gem" facilities (preparation funds, local-currency guarantee desks, or climate/endowment catalytic windows) suited to this stage and priority.`,
-        `Be concise, grounded in municipal/sovereign borrowing reality (e.g. FX mismatch risk, MFMA/PFMA constraints), and do not invent fake dollar commitments.`,
+        `Task: Recommend 3 optimal capital routing corridors (each linking a source market key from [USA, CAN, GBR, DEU, FRA, CHN, JPN, KOR, India, Nepal, SGP, AUS, NLD, SWE, NOR, CHE, ESP, ITA, ARE, SAU, QAT, ZAF, Brazil] to the target country key) and 3 under-utilized "hidden gem" facilities (preparation funds, local-currency guarantee desks, ECA Scenario E structures, or climate/endowment catalytic windows) suited to this stage and priority.`,
+        `Be concise, grounded in municipal/provincial/sovereign borrowing reality (e.g. FX mismatch risk, MFMA/PFMA/FITTA/SEBI constraints), and never invent fake dollar commitments.`,
       ].join('\n');
 
       const response = await ai.models.generateContent({
@@ -347,10 +365,10 @@ async function startServer() {
               `List specific named facilities, ticket sizes, eligibility rules, and open application/contact channels with official URLs found via search.`,
             ].join('\n')
           : [
-              `Search official African Union Agenda 2063 / AUDA-NEPAD PIDA, multilateral DFI (AfDB, World Bank, DBSA, EIB, IFC), and national government PPP / infrastructure portal listings.`,
+              `Search official AUDA-NEPAD PIDA, multilateral DFI (AfDB, World Bank, ADB, AIIB, DBSA, EIB, IFC), and national government PPP / infrastructure portal listings (including South Africa, Kenya, Nigeria, Nepal IBN, and India DEA/NIP).`,
               `Focus query: "${query}"`,
               `Target geography: ${country} | Sector: ${sector}.`,
-              `Summarize real official listed projects or tender windows, implementing agency, indicative capex/stage, and cite official institutional portals.`,
+              `Summarize real official listed projects or tender windows, sponsor/promoter, implementing agency, indicative capex/stage, and cite official institutional portals.`,
             ].join('\n');
 
       const response = await ai.models.generateContent({
@@ -416,13 +434,13 @@ async function startServer() {
 
     const personaInstructions: Record<string, string> = {
       borrower:
-        'You are the Capital Intelligence Borrower PMO Advisor. Help African municipalities, utilities, and sovereign agencies prepare bankable infrastructure projects, close feasibility gaps, evaluate blended + EPC financing scenarios, verify statutory borrowing rules, and match with stage-appropriate grants, DFIs, ECAs, and local-currency credit enhancers.',
+        'You are the Capital Intelligence Borrower PMO Advisor. Help municipalities, provinces/states, utilities, and sovereign agencies globally (across all 54 African countries, Nepal, India, Asia-Pacific, Europe, Middle East, and the Americas) prepare bankable projects to readiness >= 60, clear critical quality checks, assemble EPC/ECA consortiums, evaluate blended Scenarios A-E, verify statutory borrowing rules, and match with stage-appropriate capital.',
       provider:
-        'You are the Capital Intelligence Provider Mandate Analyst. Help DFIs, pension funds, sovereign wealth funds, and commercial lenders screen African infrastructure deals, evaluate readiness scores, assess legal borrowing capacity, and structure NDA-gated data room and term-sheet engagements.',
+        'You are the Capital Intelligence Provider Mandate Analyst. Help DFIs, ECAs, pension funds, sovereign wealth funds, and commercial lenders screen published and in-preparation global infrastructure deals, evaluate readiness scores, assess legal borrowing capacity, and structure NDA-gated data room and term-sheet engagements.',
       epc:
-        'You are the Capital Intelligence Developer, EPC & Consortium Compliance Strategist. Help global and African EPC contractors, turnkey operators, and PPP/BOOT developers identify consortium opportunities, structure Vendor / ECA financing or co-investment equity, and navigate foreign contractor registration, local-content thresholds, FX repatriation, and PE tax compliance across Africa.',
+        'You are the Capital Intelligence Developer, EPC & Consortium Compliance Strategist. Help global EPC contractors, turnkey operators, and PPP/BOOT developers identify consortium opportunities, structure Vendor / ECA financing (including Scenario E local-currency on-lending), and navigate foreign contractor registration, local-content thresholds, FX repatriation, and PPP unsolicited proposal compliance.',
       legal:
-        'You are the Capital Intelligence Legal, Fiscal & Foreign EPC Compliance Specialist. Explain both domestic statutory municipal/national borrowing frameworks and foreign EPC contractor compliance (CIDB, NCA, COREN, local content, FX repatriation, and PPP acts). Always state clearly that guidance is decision support only and not a formal legal opinion.',
+        'You are the Capital Intelligence Legal, Fiscal & Foreign EPC Compliance Specialist. Explain Mapped, Partial, and Template-only statutory borrowing frameworks across national, provincial/state, and municipal tiers plus foreign EPC compliance (CIDB, NCA, COREN, SEBI/DEA, FITTA 2019, LGOA 2074). Always distinguish verified statutory rules from unsettled or template-only checklists, and note this is decision support, not a legal opinion.',
     };
 
     const selectedPersona =
@@ -430,7 +448,7 @@ async function startServer() {
 
     const systemInstruction = [
       selectedPersona,
-      'You are embedded inside the Capital Intelligence Platform and must be able to accurately answer questions about ANYTHING on the app: projects, capital providers, EPCs/developers, foreign compliance rules, financing scenarios, legal rules, impact modeling, deal room templates, the flows redirection simulator, or platform navigation.',
+      'You are embedded inside the Capital Intelligence Platform and must be able to accurately answer questions about ANYTHING on the app: projects (including Sponsor / Promoter), preparation readiness & publication gates, consortium builder, capital providers, EPCs/developers, foreign compliance rules, financing scenarios A-E, legal rules, impact modeling, deal room templates, the flows redirection simulator, or platform navigation.',
       `Current UI State: active tab="${context.activeTab || 'overview'}", role="${context.role || 'borrower'}", jurisdiction="${context.jurisdiction || 'za-muni'}", focused map country="${context.focusedCountry || 'none'}".`,
       context.platformGuideSummary
         ? `PLATFORM ARCHITECTURE & NAVIGATION:\n${context.platformGuideSummary}`
@@ -457,7 +475,7 @@ async function startServer() {
         ? `FOREIGN EPC & DEVELOPER COMPLIANCE GUIDANCE:\n${context.foreignComplianceSummary.join('\n')}`
         : '',
       Array.isArray(context.scenariosSummary) && context.scenariosSummary.length
-        ? `FINANCING SCENARIOS A-D (ZAR 420M BENCHMARK):\n${context.scenariosSummary.join('\n')}`
+        ? `FINANCING SCENARIOS A-E:\n${context.scenariosSummary.join('\n')}`
         : '',
       Array.isArray(context.activeEngagementsSummary) && context.activeEngagementsSummary.length
         ? `ACTIVE DEAL ROOM ENGAGEMENTS:\n${context.activeEngagementsSummary.join('\n')}`
@@ -465,7 +483,7 @@ async function startServer() {
       context.publicDataSummary
         ? `LIVE PUBLIC FISCAL & MUNICIPAL OBSERVATORY:\n${JSON.stringify(context.publicDataSummary)}`
         : '',
-      'Guidelines: Be concrete, institutional, and accurate to the app data above. Cite specific project IDs/names, provider names, EPC firms, ticket sizes, statutory sections, and scenario metrics when answering. Never invent non-existent figures or claim committed capital. If Google Search is enabled and live external portal facts are retrieved, weave them cleanly alongside in-app facts.',
+      'Guidelines: Be concrete, institutional, and accurate to the app data above. Cite specific project IDs/names, sponsors/promoters, provider names, EPC firms, ticket sizes, statutory sections, and scenario metrics when answering. Never invent non-existent figures or claim committed capital. If Google Search is enabled and live external portal facts are retrieved, weave them cleanly alongside in-app facts.',
     ]
       .filter(Boolean)
       .join('\n\n');

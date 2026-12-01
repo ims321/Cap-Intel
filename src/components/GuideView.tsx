@@ -5,46 +5,46 @@ export function GuideView() {
   const sections = [
     {
       num: '01',
-      title: 'City of Johannesburg Edition & 3 Institutional Roles',
-      body: 'Customised for the City of Johannesburg ("A World-Class African City") across all 7 MOEs (Johannesburg Water, City Power, JRA, Pikitup, JDA, Metrobus, CoJ Group Treasury) while preserving Africa-wide 24-jurisdiction coverage. Switch roles cleanly between Borrower, Capital provider, and Developer / EPC in the sidebar.',
+      title: 'Global Coverage & 3 Institutional Roles',
+      body: 'Covers 87 countries and 480+ national, provincial/state, municipal, SOE, and SPV tiers with strict evidence separation (Mapped, Partial, Template only — zero invented rules or budgets). Switch roles cleanly between Borrower, Capital provider, and Developer / EPC in the top bar.',
     },
     {
       num: '02',
-      title: 'Borrower-Only 4-Step Intake Wizard & Line-Function Desk',
+      title: 'Borrower Intake, Preparation Gate & Line-Function Desk',
       items: [
-        'Borrower Intake & Upload Wizard — Exclusively available to Borrowers to register mandates with CoJ MOE classification, MFMA s33/s46/s120 route, multi-currency Capex, delegated line-function leads, and SHA-256 checksummed document uploads.',
-        'Executive-to-Line-Function Collaboration — Executives initiate strategic mandates while Engineers, MOE Finance, Group Legal, and E&S officers populate capacities, NRW baselines, MTREF votes, and environmental licenses via scoped intake forms.',
-        'Joburg Hub — Includes an interactive NRW & Grid Loss Recovery -> DSCR Simulator, MOE ring-fencing matrix, JSE Green Bond estimator, and statutory calendar.',
+        'Preparation & Publication Gate — Borrowers track tasks, Financial/Technical/Legal/ESG data completeness, and live rules before unlocking publication (Readiness >= 60% & 0 critical statutory fails).',
+        'Borrower 4-Step Intake & Line-Function Desk — Executives initiate mandates while engineers, finance, legal, and E&S officers populate verified technical/fiscal baselines with SHA-256 checksums.',
+        'SA Metro Case Study (Optional) — Dedicated Johannesburg MOE ring-fencing & utility loss simulator alongside global national/subnational workflows.',
       ],
     },
     {
       num: '03',
-      title: 'Self-Service Onboarding & KYC Registry',
+      title: 'Developers / EPCs, Self-Profile & Consortium Builder',
       items: [
-        'Onboard / KYC Tab — Unlisted Capital Providers and Developers / EPCs self-onboard with full institutional schema parity: company registration, LEI/SWIFT or CIDB grade, prudential/engineering regulator, UBO & PEP/sanctions attestations, and SHA-256 AML/tax uploads.',
-        'Instant Live Registry Sync — Onboarded institutions immediately appear in Capital Explorer, Developers & EPCs Directory, Matches, and 3-Party Deal Rooms.',
+        'Global EPC Directory & Compliance — Includes South African firms (Enza Construction, Concor, Haw & Inglis, WBHO, Murray & Roberts, Aveng), Nepal hydropower EPCs, and global ECA-backed contractors with country-level compliance guides.',
+        'Consortium Builder & Self-Onboarding — Pair project owners, EPCs, and capital tranches inside Workspace or self-onboard with full KYC schema parity.',
       ],
     },
     {
       num: '04',
-      title: 'Fixed Right-Side Map Intelligence & Live Scenarios',
+      title: 'Scenarios A–E, PV Stress & Bi-Directional Flows Map',
       items: [
-        'Fixed Map Flow Panel — Clicking any country or POI on the Flows Map updates the dedicated right-side Flow Intelligence Box so corridor arcs and geography are never obscured.',
-        'Scenarios Wizard & Bi-Directional Flows — Sync live sovereign yield curves and TCX FX swaps into the 4-step stress simulator and inspect global inbound/outbound flows.',
+        'Fixed Map Flow Panel — Clicking any country or POI on the Flows Map updates the dedicated right-side Flow Intelligence Box without obscuring corridors.',
+        'Scenarios A–E & Guided Wizard — Size grants, DFI loans, commercial debt, and Scenario E (ECA-covered local-currency loans via domestic banks) with Present Value, upfront fees, and statutory FX gates.',
       ],
     },
     {
       num: '05',
       title: 'Multi-Party Deal Rooms, Common Data Room & Audit Trail',
       items: [
-        'Unified Common Data Room — Files uploaded during the Borrower Intake Wizard or Line-Function Verification automatically populate the Deal Room with SHA-256 integrity verification.',
-        'Contract Builders & Q&A Routing — Execute Mutual NDAs, Term Sheets, Close Memos, PPA/EPC/PPP packs and route Deal Room Q&A directly to functional desks.',
+        'Unified Common Data Room — Files uploaded during Borrower Intake or Line-Function Verification populate the Deal Room with SHA-256 integrity digests.',
+        'Contract Builders & Unsolicited PPP Checks — Execute Mutual NDAs, Term Sheets, Close Memos, and surface statutory unsolicited-PPP competition warnings automatically.',
       ],
     },
     {
       num: '06',
       title: 'Evidence labels & Capital Guide assistant',
-      body: 'Every data point displays explicit provenance (Verified current, Published programme, Open funding call, Historical precedent, Mandate match, or Inferred). Use the Capital Guide button (bottom-right) for AI guidance tailored to your role, jurisdiction, and open screen.',
+      body: 'Every data point displays explicit provenance (Verified current, Published programme, Open funding call, Historical precedent, Mandate match, or Inferred) and explicit Sponsor / Promoter attribution. Use the Capital Guide button (bottom-right) for contextual guidance.',
     },
   ];
 
@@ -52,7 +52,7 @@ export function GuideView() {
     <section aria-labelledby="guide-heading" className="space-y-6">
       <SectionHeader
         title="User guide"
-        hint="How Borrowers, Capital Providers, and Developers / EPCs structure and close African infrastructure deals"
+        hint="How Borrowers, Capital Providers, and Developers / EPCs structure, prepare, and close global infrastructure deals"
       />
 
       <div className="grid gap-5 md:grid-cols-2">

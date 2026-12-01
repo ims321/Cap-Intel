@@ -1,14 +1,4 @@
-export type CountryIso3 =
-  | 'ZAF'
-  | 'KEN'
-  | 'NGA'
-  | 'GHA'
-  | 'ZMB'
-  | 'COD'
-  | 'SEN'
-  | 'MAR'
-  | 'UGA'
-  | 'EGY';
+export type CountryIso3 = string;
 
 export type DataCoverageTier =
   | 'tier1_municipal_api'
@@ -30,6 +20,7 @@ export interface CountryPublicCoverage {
   iso3: CountryIso3;
   iso2: string;
   name: string;
+  regionLabel?: string;
   tier: DataCoverageTier;
   tierLabel: string;
   subnationalUnitLabel: string;
@@ -149,7 +140,26 @@ export interface WorldBankLiveProject {
   sectorName: string;
   lendingInstrument: string;
   borrower: string;
+  implementingAgency?: string;
+  sponsor: string;
+  sourceSystem?: 'World Bank Operations API' | 'World Bank Operations API v2' | 'IATI / AfDB Datastore';
   projectUrl: string | null;
+}
+
+export interface LiveFeedStatusItem {
+  id: string;
+  label: string;
+  endpointUrl: string;
+  status: 'live' | 'unavailable';
+  recordCount: number;
+  note: string;
+}
+
+export interface LiveProjectsFeedResponse {
+  region: string;
+  projects: WorldBankLiveProject[];
+  feeds: LiveFeedStatusItem[];
+  fetchedAt: string;
 }
 
 export interface CountryDetailResponse {
@@ -159,6 +169,7 @@ export interface CountryDetailResponse {
   fiscalSummaryNote: string;
   worldBankTotalCount: number;
   worldBankProjects: WorldBankLiveProject[];
+  feedStatus?: 'live' | 'unavailable';
   fetchedAt: string;
 }
 

@@ -1,10 +1,10 @@
 import {
   CATS,
   JURISDICTION_OPTIONS,
-  LEGAL_BY_JURISDICTION,
   SCENARIOS,
   STAGE_LABEL,
 } from '../data/capitalData';
+import { getLegalProfile } from '../data/globalJurisdictions';
 import {
   EPC_CONTRACTORS,
   FOREIGN_EPC_COMPLIANCE_BY_JURISDICTION,
@@ -17,7 +17,8 @@ import type {
   TabId,
 } from '../types/capital';
 import type { PublicDataAiSummary } from '../types/publicData';
-import { computeScenario, scoreMatch } from './finance';
+import { computeScenarioExtended, scoreMatch } from './finance';
+import { scenarioFor } from './prepEngine';
 import { resolveLegalKeyForProject } from './projectBrief';
 
 export interface CapitalGuideContextPayload {
@@ -98,7 +99,7 @@ export function buildCapitalGuidePayload(params: {
 
   const activeLegalKey = resolveLegalKeyForProject(activeProject);
   const activeProjectDetail = [
-    `ID=${activeProject.id} | Name="${activeProject.name}" | Jurisdiction="${activeProject.jurisdiction}" (Legal key=${activeLegalKey}) | Sector=${activeProject.sector} | Stage=${STAGE_LABEL[activeProject.stage]} | Readiness=${activeProject.readiness}/100 | Capex=${activeProject.currency} ${(activeProject.capex / 1e6).toFixed(1)}m`,
+    `ID=${activeProject.id} | Name="${activeProject.name}" | Sponsor/Promoter="${activeProject.sponsor}" | Jurisdiction="${activeProject.jurisdiction}" (Legal key=${activeLegalKey}) | Sector=${activeProject.sector} | Delivery=${activeProject.deliveryModel || 'state'} | Published=${Boolean(activeProject.published)} | Stage=${STAGE_LABEL[activeProject.stage]} | Readiness=${activeProject.readiness}/100 | Capex=${activeProject.currency} ${(activeProject.capex / 1e6).toFixed(1)}m`,
     `Description: ${activeProject.desc}`,
     activeProject.financingGap
       ? `Primary Financing Gap: ${activeProject.financingGap}`
@@ -119,7 +120,7 @@ export function buildCapitalGuidePayload(params: {
 
   const projectsCatalogSummary = Object.values(projects).map(
     (p) =>
-      `${p.id} | ${p.name} | ${p.jurisdiction} | ${p.sector} | ${STAGE_LABEL[p.stage]} | ${p.currency} ${(p.capex / 1e6).toFixed(1)}m | R=${p.readiness}/100 | ${p.sourceCategory || 'Municipal/Custom'}${p.authorityName ? ` (${p.authorityName})` : ''}`
+      `${p.id} | ${p.name} | Sponsor=${p.sponsor} | ${p.jurisdiction} | ${p.sector} | ${STAGE_LABEL[p.stage]} | ${p.currency} ${(p.capex / 1e6).toFixed(1)}m | R=${p.readiness}/100 | Published=${Boolean(p.published)} | ${p.sourceCategory || 'Custom'}`
   );
 
   const tokens = question
@@ -163,31 +164,33 @@ export function buildCapitalGuidePayload(params: {
     return `${cat}: ${cnt}`;
   }).join(' | ');
 
-  const legalRegimesSummary = JURISDICTION_OPTIONS.map((opt) => {
-    const prof = LEGAL_BY_JURISDICTION[opt.value];
-    if (!prof) return `${opt.value}: ${opt.label}`;
-    return `${opt.value} (${opt.label}): ${prof.summary} Rules: ${prof.rules
-      .map((r) => `${r.q} [${r.status}, ${r.cite}]`)
-      .join('; ')}`;
-  });
+  const legalRegimesSummary = JURISDICTION_OPTIONS.filter((opt) => opt.coverage !== 'template')
+    .slice(0, 32)
+    .map((opt) => {
+      const prof = getLegalProfile(opt.value);
+      return `${opt.value} (${opt.label}, ${opt.coverage}): ${prof.summary} Rules: ${prof.rules
+        .map((r) => `${r.q} [${r.status}, ${r.cite}]`)
+        .join('; ')}`;
+    });
 
   const foreignComplianceSummary = Object.values(FOREIGN_EPC_COMPLIANCE_BY_JURISDICTION)
-    .slice(0, 12)
+    .slice(0, 14)
     .map(
       (f) =>
         `${f.countryName} (${f.jurisdictionKey}, ${f.riskLevel}): Regulator=${f.regulatorRegistration} | LocalContent=${f.localContentRule} | FX=${f.fxRepatriationRule}`
     );
 
-  const scenariosSummary = SCENARIOS.map((sc) => {
-    const base = computeScenario(sc, 0, 0);
-    const stressed = computeScenario(sc, 15, 100);
+  const scenariosSummary = SCENARIOS.map((s0) => {
+    const sc = scenarioFor(s0, activeProject);
+    const base = computeScenarioExtended(sc, 0, 0, activeProject.capex, 0.1);
+    const stressed = computeScenarioExtended(sc, 15, 100, activeProject.capex, 0.1);
     const tranches = sc.components
       .map(
         (c) =>
-          `${c.label}: R${(c.amount / 1e6).toFixed(0)}m ${c.ccy}${c.grant ? ' (Grant)' : ` @ ${(c.rate * 100).toFixed(1)}%, ${c.years}Y/${c.grace}Y grace`}`
+          `${c.label}: ${c.ccy} ${(c.amount / 1e6).toFixed(1)}m${c.grant ? ' (Grant)' : ` @ ${(c.rate * 100).toFixed(1)}%, ${c.years}Y/${c.grace}Y grace`}`
       )
       .join(' + ');
-    return `Scenario ${sc.id} (${sc.name}${sc.recommended ? ' - RECOMMENDED' : ''}): ${tranches} | Base Total=R${(base.total / 1e6).toFixed(1)}m | +15% FX / +100bps Total=R${(stressed.total / 1e6).toFixed(1)}m (Annual=R${(stressed.annual / 1e6).toFixed(1)}m) | Est close=${sc.time} | Legal: ${sc.legal}`;
+    return `Scenario ${sc.id} (${sc.name}${sc.recommended ? ' - RECOMMENDED' : ''}): ${tranches} | Base PV=${activeProject.currency} ${((base.pv || 0) / 1e6).toFixed(1)}m | +15% FX / +100bps Total=${activeProject.currency} ${(stressed.total / 1e6).toFixed(1)}m (Peak Annual=${activeProject.currency} ${(stressed.annual / 1e6).toFixed(1)}m) | Est close=${sc.time}`;
   });
 
   const activeEngagementsSummary = Object.entries(engagements)
@@ -201,8 +204,8 @@ export function buildCapitalGuidePayload(params: {
     });
 
   const platformGuideSummary = [
-    'Navigation: Auto-hiding left sidebar (City of Johannesburg edition) with 3 roles (Borrower, Capital provider, Developer / EPC), 24 Africa-wide jurisdictions (defaulting to za-metro City of Johannesburg), and persistent Back button.',
-    'Views: Overview (CoJ branded hero + 5-step Animated Explainer), Joburg Hub (7 CoJ MOEs, NRW/Grid Loss Recovery -> DSCR Simulator, JSE Green Bond screener, MFMA s33/s46/s120 & BFI calendar), Projects database (unified registry + Borrower-only 4-step Project Intake & Document Upload Wizard), Workspace (active working projects, Line-Function Collaboration Desk for Engineering/Finance/Legal/E&S sign-off, Pooled Municipal Bond SPV Aggregator), Onboard / KYC (self-service KYC registration for Capital Providers and Developers/EPCs with SHA-256 docs), Public data, Legal & compliance (Domestic + Foreign EPC Compliance), Developers & EPCs, Scenarios, Matches, Deal rooms (Common Data Room auto-populated with wizard uploads + Q&A routing), Capital explorer, Flows, Flows map (fixed right-side Flow Intelligence Box so map is never obscured), User guide.',
+    'Navigation: Capital Intelligence global infrastructure finance & execution platform supporting 3 roles (Borrower, Capital provider, Developer / EPC) across National, Provincial/State, Metro, Municipal, SOE & SPV tiers in 54 African countries, Nepal, India, Americas, Europe, Asia-Pacific & Middle East (with strict Mapped / Partial / Template coverage indicators).',
+    'Views: Overview (Global Hero + 3 Role Cards + 5-step Animated Explainer), Preparation Workspace (workflow tasks by country/sector/model, standardized data sheet, document register, deterministic quality checks, SVG readiness ring, and Publication Gate requiring readiness >= 60 and zero failing critical checks), Workspace (active working projects, 3-way Consortium Builder with EPC+ECA bundles & legal conflict flags, Line-Function Collaboration Desk, Pooled SPV Aggregator), Projects Database (Curated AU/AfDB/AFC/IDC/Nepal/India + live World Bank Operations API v2 feed showing explicit Sponsor/Promoter + Borrower 4-step Project Intake Wizard), Legal & Fiscal (Domestic statutory matrix + Foreign EPC Compliance), Scenarios (Interactive 5-step Wizard + Scenarios A–E + Discount Rate PV + statutory FX gates), Matches, Developers & EPC (global directory incl. Enza Construction & Nepalese/South African/global firms), Developer Self-Profile, Onboard / KYC, Public Data (SA Section 71, Kenya CRA, Nigeria FAAC, Nepal, India, Global GeoBoundaries/WDI), Deal Rooms (3-party room, unsolicited PPP warnings, Common Data Room, Q&A, Audit, SHA-256), Flows, Flows Map (fixed right-side panel so arcs are never obscured), and User Guide.',
   ].join(' ');
 
   return {

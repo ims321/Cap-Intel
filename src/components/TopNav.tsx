@@ -5,12 +5,14 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  ClipboardCheck,
   Compass,
   Database,
   FolderKanban,
   Globe2,
   Handshake,
   HardHat,
+  IdCard,
   Landmark,
   Layers,
   Lock,
@@ -22,59 +24,64 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { JURISDICTION_OPTIONS } from '../data/capitalData';
+import { getJurisdiction } from '../data/globalJurisdictions';
 import type { Role, TabId } from '../types/capital';
+import { CountryTierPicker } from './CountryTierPicker';
 
 export const TABS_BORROWER: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
-  { id: 'coj', label: 'Joburg Hub' },
   { id: 'projects', label: 'Projects database' },
-  { id: 'workspace', label: 'Workspace' },
-  { id: 'publicdata', label: 'Public data' },
+  { id: 'preparation', label: 'Preparation & gate' },
+  { id: 'workspace', label: 'Workspace & consortium' },
   { id: 'legal', label: 'Legal & compliance' },
   { id: 'scenarios', label: 'Scenarios' },
-  { id: 'matches', label: 'Matches' },
+  { id: 'matches', label: 'Capital matches' },
   { id: 'epcs', label: 'Developers & EPCs' },
-  { id: 'onboard', label: 'Onboard / KYC' },
   { id: 'dealroom', label: 'Deal rooms' },
   { id: 'capital', label: 'Capital explorer' },
   { id: 'flows', label: 'Flows' },
   { id: 'map', label: 'Flows map' },
+  { id: 'publicdata', label: 'Public data' },
+  { id: 'onboard', label: 'Onboard / KYC' },
+  { id: 'coj', label: 'SA Metro case' },
   { id: 'guide', label: 'User guide' },
 ];
 
 export const TABS_PROVIDER: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
-  { id: 'coj', label: 'Joburg Hub' },
   { id: 'mandate', label: 'My mandate' },
   { id: 'opps', label: 'Opportunities' },
   { id: 'projects', label: 'Projects database' },
-  { id: 'publicdata', label: 'Public data' },
   { id: 'pipeline', label: 'My pipeline' },
   { id: 'epcs', label: 'Developers & EPCs' },
-  { id: 'onboard', label: 'Onboard / KYC' },
   { id: 'dealroom', label: 'Deal rooms' },
   { id: 'capital', label: 'Capital explorer' },
   { id: 'flows', label: 'Flows' },
   { id: 'map', label: 'Flows map' },
   { id: 'legal', label: 'Legal & compliance' },
+  { id: 'publicdata', label: 'Public data' },
+  { id: 'onboard', label: 'Onboard / KYC' },
+  { id: 'coj', label: 'SA Metro case' },
   { id: 'guide', label: 'User guide' },
 ];
 
 export const TABS_EPC: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
-  { id: 'coj', label: 'Joburg Hub' },
+  { id: 'devprofile', label: 'My profile & capabilities' },
+  { id: 'opps', label: 'Opportunities' },
   { id: 'projects', label: 'Projects database' },
+  { id: 'pipeline', label: 'My pipeline' },
+  { id: 'preparation', label: 'Preparation & gate' },
+  { id: 'workspace', label: 'Consortium workspace' },
   { id: 'epcs', label: 'Developers & EPCs' },
-  { id: 'onboard', label: 'Onboard / KYC' },
   { id: 'legal', label: 'Foreign compliance' },
-  { id: 'workspace', label: 'Project workspace' },
-  { id: 'dealroom', label: 'Deal rooms' },
-  { id: 'publicdata', label: 'Public data' },
   { id: 'scenarios', label: 'Scenarios' },
+  { id: 'dealroom', label: 'Deal rooms' },
   { id: 'capital', label: 'Capital explorer' },
   { id: 'flows', label: 'Flows' },
   { id: 'map', label: 'Flows map' },
+  { id: 'publicdata', label: 'Public data' },
+  { id: 'onboard', label: 'Onboard / KYC' },
   { id: 'guide', label: 'User guide' },
 ];
 
@@ -89,11 +96,13 @@ const TAB_ICONS: Record<TabId, React.ComponentType<{ className?: string }>> = {
   coj: Landmark,
   projects: FolderKanban,
   workspace: Layers,
+  preparation: ClipboardCheck,
   legal: Scale,
   scenarios: TrendingUp,
   matches: Handshake,
   dealroom: Lock,
   epcs: HardHat,
+  devprofile: IdCard,
   onboard: UserCheck,
   capital: Building2,
   flows: Activity,
@@ -144,7 +153,7 @@ export function TopNav({
   const activeTabLabel =
     tabs.find((t) => t.id === activeTab)?.label || 'Overview';
   const primaryWorkspaceTab: TabId =
-    role === 'provider' ? 'opps' : role === 'epc' ? 'projects' : 'workspace';
+    role === 'provider' ? 'opps' : role === 'epc' ? 'opps' : 'preparation';
   const sidebarVisible = hoveredOpen || pinned;
 
   const openSidebar = () => {
@@ -185,9 +194,7 @@ export function TopNav({
     };
   }, []);
 
-  const currentJurisdictionLabel =
-    JURISDICTION_OPTIONS.find((j) => j.value === jurisdiction)?.label ||
-    'Jurisdiction';
+  const currentJ = getJurisdiction(jurisdiction);
 
   return (
     <>
@@ -234,25 +241,25 @@ export function TopNav({
             <button
               type="button"
               onClick={() => onSelectTab('overview')}
-              className="font-display ml-0.5 sm:ml-1 flex items-baseline gap-2 truncate text-sm sm:text-base lg:text-lg font-semibold tracking-tight text-slate-100 hover:text-amber-200 transition-colors whitespace-nowrap"
+              className="font-display ml-0.5 sm:ml-1 flex items-baseline gap-2 truncate text-sm sm:text-base lg:text-lg font-semibold tracking-tight text-slate-100 hover:text-teal-200 transition-colors whitespace-nowrap"
             >
-              <span>City of Johannesburg</span>
-              <span className="hidden sm:inline text-xs font-medium text-amber-300">
-                Capital Intelligence
+              <span>Capital Intelligence</span>
+              <span className="hidden lg:inline text-xs font-medium text-slate-400">
+                Global Origination &amp; Consortia
               </span>
             </button>
 
             <span className="hidden md:inline text-slate-600" aria-hidden="true">
               /
             </span>
-            <span className="hidden md:inline text-xs font-medium text-teal-300 whitespace-nowrap truncate max-w-[240px]">
+            <span className="hidden md:inline text-xs font-medium text-teal-300 whitespace-nowrap truncate max-w-[220px]">
               {ROLE_LABELS[role]} · {activeTabLabel}
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <span className="hidden lg:inline-block max-w-[220px] truncate text-xs font-medium text-slate-400">
-              {currentJurisdictionLabel}
+            <span className="hidden xl:inline-block max-w-[260px] truncate text-xs font-medium text-slate-400">
+              {currentJ.label}
             </span>
 
             {activeTab === 'overview' ? (
@@ -261,7 +268,7 @@ export function TopNav({
                 onClick={() => onSelectTab(primaryWorkspaceTab)}
                 className="rounded-lg bg-teal-400 px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-teal-300 whitespace-nowrap shrink-0"
               >
-                Enter Workspace
+                {role === 'borrower' ? 'Open Preparation' : 'Open Opportunities'}
               </button>
             ) : (
               <button
@@ -389,24 +396,12 @@ export function TopNav({
           </div>
 
           <div>
-            <label
-              htmlFor="sidebar-jurisdiction-select"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-            >
-              Active Jurisdiction
-            </label>
-            <select
-              id="sidebar-jurisdiction-select"
+            <CountryTierPicker
+              compact
+              label="Active Jurisdiction"
               value={jurisdiction}
-              onChange={(e) => onChangeJurisdiction(e.target.value)}
-              className="w-full rounded-lg border border-white/12 bg-[#0d1728] px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-teal-400/50 focus:outline-none"
-            >
-              {JURISDICTION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={onChangeJurisdiction}
+            />
           </div>
         </div>
 

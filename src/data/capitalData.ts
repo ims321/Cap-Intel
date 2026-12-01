@@ -6,8 +6,6 @@ import type {
   FlowDriver,
   FlowInstrumentShare,
   FlowInstrumentType,
-  JurisdictionLegalProfile,
-  LegalRuleStatus,
   Project,
   ProviderMandate,
   StageKey,
@@ -17,6 +15,13 @@ import type {
 import { EXPANDED_NONTRADITIONAL_PROVIDERS } from './expandedProviders';
 import { createDefaultLineFunctionTasks } from './joburgData';
 import { SOURCED_OFFICIAL_PROJECT_MAP } from './continentalProjects';
+import {
+  coverageCounts,
+  DELIVERY_MODELS,
+  JURISDICTION_OPTIONS as GLOBAL_JURISDICTION_OPTIONS,
+  LEGAL_BY_JURISDICTION as GLOBAL_LEGAL_BY_JURISDICTION,
+  LEGAL_STATUS_LABELS,
+} from './globalJurisdictions';
 
 export const STAGE_ORDER: StageKey[] = [
   'concept',
@@ -78,7 +83,9 @@ export const ENGAGEMENT_META: Record<
 > = {
   none: { label: 'Not engaged', tone: 'text-slate-400' },
   interest: { label: 'Interest expressed', tone: 'text-sky-300' },
+  eoi: { label: 'EOI / Bid Intent', tone: 'text-amber-300' },
   nda: { label: 'NDA active', tone: 'text-amber-300' },
+  data: { label: 'Common Data Room', tone: 'text-teal-300' },
   terms: { label: 'Terms discussion', tone: 'text-teal-300' },
   closed: { label: 'Financial close', tone: 'text-emerald-300' },
 };
@@ -197,7 +204,126 @@ const NEW_ROWS: Array<[string, keyof typeof CAT_DEF, string, string, string, str
   ['RMB (FirstRand)', 'BANK', 'Commercial debt', 'ZAR 100m–1.5bn', 'Multi', 'Africa,South Africa', 'Energy,Transport', 'mandate'],
 ];
 
-export const INITIAL_CAPITAL: CapitalProvider[] = [
+const ECA_ROWS: Array<[string, string, string, string, string, string, string?]> = [
+  ['cx1', 'China Exim Bank — Concessional & Buyer Credit', 'China', 'CNY / USD', 'USD 50m–3bn', 'Concessional and preferential buyer credits supporting Chinese EPC contracts; usually sovereign borrower or sovereign guarantee.', 'http://english.eximbank.gov.cn'],
+  ['cx2', 'Sinosure — Export Credit Insurance', 'China', 'USD', 'Case-by-case', 'Credit insurance covering commercial bank loans that finance Chinese exports and EPC contracts.', 'https://www.sinosure.com.cn'],
+  ['cx3', 'Türk Eximbank — ECA Facility', 'Turkey', 'USD / EUR', 'USD 20m–1bn', 'Buyer credits and guarantees for Turkish contractors’ overseas projects; often alongside commercial banks.', 'https://www.eximbank.gov.tr'],
+  ['cx4', 'KEXIM — Export-Import Bank of Korea', 'South Korea', 'USD', 'USD 50m–1bn', 'Direct loans and guarantees supporting Korean EPC and equipment exports; also EDCF concessional window.', 'https://www.koreaexim.go.kr'],
+  ['cx5', 'K-SURE — Korea Trade Insurance Corporation', 'South Korea', 'USD', 'Case-by-case', 'Export credit insurance and guarantees for loans financing Korean exports and projects.', 'https://www.ksure.or.kr'],
+  ['cx6', 'Bpifrance Assurance Export', 'France', 'EUR', 'EUR 10m–500m', 'French state export credit guarantees for French goods and services, including EPC contracts.', 'https://www.bpifrance.fr'],
+  ['cx7', 'Allianz Trade (Euler Hermes) — German Export Credit Guarantees', 'Germany', 'EUR', 'EUR 10m–500m', 'Hermes cover issued on behalf of the German federal government for German exports.', 'https://www.exportkreditgarantien.de'],
+  ['cx8', 'US EXIM — Export-Import Bank of the United States', 'United States', 'USD', 'USD 10m–1bn', 'Loan guarantees, direct loans and insurance for US-content exports.', 'https://www.exim.gov'],
+  ['cx9', 'India Exim Bank — Lines of Credit & Buyer Credit', 'India', 'USD', 'USD 20m–500m', 'Government of India lines of credit to sovereign borrowers and buyer credit, typically paired with Indian contractors.', 'https://www.eximbankindia.in'],
+];
+
+/* v7: India-relevant, Nepal, and pan-African/global institutions */
+const V7_CAP: Array<[string, keyof typeof CAT_DEF, string, string, string, string, string, ConfidenceLevel, string, string?]> = [
+  ['NIIF — National Investment and Infrastructure Fund (India)', 'PE', 'Equity', 'USD 50m–500m', 'INR', 'India', 'Energy,Transport,Ports,Logistics,Water,Municipal', 'mandate', 'Government-anchored Indian infrastructure investment platform (master, strategic and fund-of-funds vehicles) co-investing with global institutional investors.', 'https://niifindia.in'],
+  ['IIFCL — India Infrastructure Finance Company Ltd', 'DFI', 'Commercial debt', 'INR 1bn–50bn', 'INR', 'India', 'Energy,Transport,Roads,Water,Ports,Municipal', 'mandate', 'Government-owned long-tenor infrastructure lender; direct lending, takeout finance and credit enhancement for infrastructure projects, including PPPs.', 'https://www.iifcl.in'],
+  ['NaBFID — National Bank for Financing Infrastructure and Development', 'DFI', 'Commercial debt', 'INR 5bn–100bn', 'INR', 'India', 'Energy,Transport,Roads,Ports,Logistics,Water,Municipal', 'mandate', 'Statutory development finance institution (NaBFID Act 2021) for long-term infrastructure lending and bond-market development.', 'https://nabfid.org'],
+  ['HUDCO — Housing and Urban Development Corporation', 'DFI', 'Concessional debt', 'INR 500m–20bn', 'INR', 'India', 'Water,Sanitation,Municipal,Housing,Roads,Transport', 'mandate', 'Government-owned lender to state agencies, urban local bodies and parastatals for urban infrastructure and housing.', 'https://hudco.org.in'],
+  ['State Bank of India — Project Finance', 'BANK', 'Commercial debt', 'INR 1bn–100bn', 'INR', 'India', 'Energy,Transport,Roads,Ports,Water', 'mandate', 'India’s largest commercial bank; project finance, working capital and consortium lending for infrastructure.', 'https://sbi.co.in'],
+  ['India Infrastructure Project Development Fund (IIPDF, DEA)', 'GRT', 'Project preparation', 'INR 50m–500m', 'INR', 'India', 'Energy,Transport,Water,Municipal,Logistics', 'published', 'Department of Economic Affairs facility funding transaction advisers and preparation costs for PPP projects; typically recovered from the successful bidder.'],
+  ['Viability Gap Funding Scheme (DEA India)', 'GRT', 'Grant / technical assistance', 'Up to 20% of TPC (+ up to 20% state)', 'INR', 'India', 'Energy,Transport,Roads,Water,Municipal,Logistics,Ports', 'published', 'Central capital grant for competitively bid PPPs (Scheme for Financial Support to PPPs in Infrastructure). Closes project viability gaps.'],
+  ['Municipal bond investors (SEBI-listed issuance — archetype)', 'INS', 'Commercial debt', 'INR 500m–5bn per issue', 'INR', 'India', 'Water,Sanitation,Municipal,Roads', 'inferred', 'Archetype for domestic banks, mutual funds, insurers and provident funds subscribing to rated municipal bonds listed under SEBI (Issue and Listing of Municipal Debt Securities) Regulations 2015.'],
+  ['JICA — ODA Loans', 'DFI', 'Concessional debt', 'JPY-denominated, case-by-case', 'JPY', "India,Nepal,Africa,Kenya,Tanzania,Ethiopia,Egypt,Morocco,Côte d'Ivoire,Senegal,Ghana,Indonesia,Vietnam", 'Transport,Water,Energy,Ports', 'mandate', 'Japanese bilateral concessional (ODA) loans, generally to sovereigns; metro rail, hydro, and bulk water are core sectors.', 'https://www.jica.go.jp'],
+  ['AfDB — Sovereign & Non-Sovereign Lending', 'DFI', 'Concessional debt', 'USD 20m–500m', 'USD', 'Africa', 'Energy,Transport,Water,Ports,Municipal,Climate', 'mandate', 'African Development Bank group lending (AfDB window and ADF concessional window) to sovereigns, sub-sovereigns with guarantees, and private projects.', 'https://www.afdb.org'],
+  ['Afreximbank — Project & Trade Finance', 'DFI', 'Commercial debt', 'USD 25m–500m', 'USD', 'Africa', 'Energy,Transport,Ports,Logistics,Industrial', 'mandate', 'African Export-Import Bank; project, trade and export-development finance, including for intra-African infrastructure.', 'https://www.afreximbank.com'],
+  ['BOAD — West African Development Bank', 'DFI', 'Concessional debt', 'XOF 5bn–60bn', 'XOF', 'WAEMU,Senegal,Côte d\'Ivoire,Benin,Togo', 'Energy,Transport,Water,Municipal,Climate', 'mandate', 'WAEMU development bank lending to member states, public entities and private projects in XOF.', 'https://www.boad.org'],
+  ['EBID — ECOWAS Bank for Investment and Development', 'DFI', 'Commercial debt', 'USD 10m–150m', 'USD', 'ECOWAS,Ghana,Nigeria,Senegal,Côte d\'Ivoire', 'Energy,Transport,Water,Industrial', 'mandate', 'ECOWAS development bank financing public and private infrastructure in member states.', 'https://www.bidc-ebid.org'],
+  ['Shelter Afrique Development Bank', 'DFI', 'Commercial debt', 'USD 5m–50m', 'USD', 'Africa', 'Housing,Municipal,Urban', 'mandate', 'Pan-African housing and urban development finance institution.', 'https://www.shelterafrique.org'],
+  ['Islamic Development Bank (IsDB)', 'DFI', 'Concessional debt', 'USD 20m–300m', 'USD', 'North Africa,West Africa,East Africa,Africa,Indonesia,Pakistan', 'Energy,Transport,Water,Municipal', 'mandate', 'Multilateral lender to OIC member countries using Sharia-compliant instruments; primarily sovereign.', 'https://www.isdb.org'],
+  ['ATIDI — African Trade & Investment Development Insurance', 'GRT', 'Guarantee / risk', 'Case-by-case', 'USD', 'Africa', 'Energy,Transport,Ports,Water', 'mandate', 'Multilateral political-risk, credit and surety insurer for African member states.', 'https://www.atidi.africa'],
+  ['Fonds d’Équipement Communal (FEC, Morocco)', 'DFI', 'Commercial debt', 'MAD 50m–2bn', 'MAD', 'Morocco', 'Water,Transport,Municipal,Roads', 'mandate', 'Specialised public lender to Moroccan territorial collectivities (communes, provinces, regions).', 'https://www.fec.ma'],
+  ['Cities Climate Finance Leadership / City Preparation Facility (archetype)', 'GRT', 'Project preparation', 'USD 0.5m–5m', 'USD', 'Africa,India,Nepal,Global', 'Climate,Water,Transport,Municipal', 'inferred', 'Archetype for city-focused preparation facilities that fund feasibility work for climate-resilient municipal projects.'],
+  // Nepal & Global DFIs added to ensure rich coverage beyond Africa & India
+  ['HIDCL — Hydroelectricity Investment and Development Company Ltd', 'DFI', 'Equity', 'NPR 200m–5bn', 'NPR', 'Nepal,South Asia', 'Energy,Climate', 'verified', 'Government-backed Nepali specialist financier investing equity and subordinated debt into run-of-river hydro, solar & cross-border transmission IPPs.', 'https://www.hidcl.org.np'],
+  ['NIFRA — Nepal Infrastructure Bank Limited', 'DFI', 'Commercial debt', 'NPR 250m–6bn', 'NPR', 'Nepal,South Asia', 'Energy,Transport,Water,Municipal', 'verified', 'Nepal’s national public-private infrastructure development bank providing long-tenor NPR loans, green energy bonds, and syndications.', 'https://www.nifrabank.com'],
+  ['Town Development Fund (TDF Nepal)', 'DFI', 'Concessional debt', 'NPR 50m–1.5bn', 'NPR', 'Nepal', 'Water,Sanitation,Municipal,Roads', 'verified', 'Autonomous statutory financial intermediary financing municipal water supply, sanitation, waste, and urban infrastructure across Nepal’s Palikas.', 'https://tdf.org.np'],
+  ['EBRD — European Bank for Reconstruction & Development', 'DFI', 'Concessional debt', 'EUR 15m–300m', 'EUR', 'North Africa,Egypt,Morocco,Tunisia,Poland,Turkey,Jordan,Global', 'Energy,Water,Transport,Municipal,Climate', 'verified', 'Multilateral lender active across Southern & Eastern Mediterranean (Egypt, Morocco, Tunisia), Jordan, Turkey & Eastern Europe municipal/green corridors.', 'https://www.ebrd.com'],
+  ['Nordic Investment Bank (NIB)', 'DFI', 'Concessional debt', 'EUR 15m–200m', 'EUR', 'Europe,Global', 'Energy,Water,Transport,Climate', 'verified', 'International financial institution owned by the Nordic and Baltic countries financing sustainable public and municipal infrastructure.', 'https://www.nib.int'],
+];
+
+export const SOVEREIGN_ONLY_PROVIDER_NAMES = new Set<string>([
+  'World Bank — IBRD / IDA Investment Project Financing',
+  'JICA — ODA Loans',
+  'Islamic Development Bank (IsDB)',
+  'China Exim Bank — Concessional & Buyer Credit',
+  'India Exim Bank — Lines of Credit & Buyer Credit',
+]);
+
+const V7_ADD_INDIA_PREFIXES = [
+  'World Bank',
+  'IFC',
+  'KfW',
+  'Asian Infrastructure Investment Bank',
+  'NEXI / JBIC',
+  'MIGA',
+  'GuarantCo',
+  'European Investment Bank',
+  'U.S. International Development Finance',
+  'British International Investment',
+  'FMO',
+  'Brookfield Infrastructure',
+  'Macquarie Asset Management',
+  'CDPQ',
+  'CPP Investments',
+  'OMERS Infrastructure',
+  'Ontario Teachers',
+  'GIC',
+  'Temasek',
+  'Mubadala',
+  'ADQ',
+  'Actis',
+  'Green Climate Fund',
+  'Bloomberg Philanthropies',
+  'Rockefeller Foundation',
+  'Gates Foundation',
+  'CIFF',
+];
+
+const ADD_NEPAL_PREFIXES = [
+  'World Bank',
+  'IFC',
+  'Asian Development Bank',
+  'Asian Infrastructure Investment Bank',
+  'Green Climate Fund',
+  'British International Investment',
+  'FMO',
+  'Norfund',
+  'KfW',
+  'MIGA',
+  'GuarantCo',
+  'U.S. International Development Finance',
+  'Rockefeller Foundation',
+  'Gates Foundation',
+];
+
+/**
+ * Normalise capital provider evidence: any institution without a verified external sourceUrl / officialUrl
+ * displays "Not yet verified" publicly while keeping `ticketIndicative` for analytical matching & range filtering.
+ */
+export function normaliseCapitalEvidence(c: CapitalProvider): CapitalProvider {
+  const hasUrl = Boolean(c.officialUrl && /^https?:\/\//i.test(c.officialUrl));
+  const sovereignOnly = c.sovereignOnly || SOVEREIGN_ONLY_PROVIDER_NAMES.has(c.name);
+  if (!hasUrl) {
+    return {
+      ...c,
+      sovereignOnly,
+      ticketIndicative: c.ticketIndicative || c.ticket,
+      ticket: c.ticket === 'Not yet verified' ? 'Not yet verified' : 'Not yet verified',
+      confidence: 'inferred',
+      verified: null,
+    };
+  }
+  return {
+    ...c,
+    sovereignOnly,
+    ticketIndicative: c.ticketIndicative || c.ticket,
+  };
+}
+
+const RAW_CAPITAL_PROVIDERS: CapitalProvider[] = [
   ...CORE_CAPITAL.map(({ catIdx, ...rest }) => ({
     ...rest,
     category: CATS[catIdx],
@@ -222,14 +348,74 @@ export const INITIAL_CAPITAL: CapitalProvider[] = [
     };
   }),
   ...EXPANDED_NONTRADITIONAL_PROVIDERS,
-];
+  ...ECA_ROWS.map((r) => ({
+    id: r[0],
+    name: r[1],
+    category: 'Export credit agencies',
+    type: 'ECA / guarantee',
+    desc: r[5],
+    ticket: r[4],
+    currency: r[3],
+    stages: ['transaction', 'construction'] as StageKey[],
+    sectors: ['Energy', 'Transport', 'Water', 'Ports'],
+    confidence: 'published' as ConfidenceLevel,
+    legal: 'Export-content rules; debt is usually in a foreign currency — check the jurisdiction FX rule. Typically needs a sovereign borrower/guarantee or bankable offtaker.',
+    source: 'Official ECA Registry',
+    verified: '2026-11-20',
+    geographies: ['Africa', 'South Asia', 'Global'],
+    hqCountry: r[2],
+    officialUrl: r[6],
+  })),
+  ...V7_CAP.map((r, i) => {
+    const D = CAT_DEF[r[1]];
+    const stg: StageKey[] = /debt/i.test(r[2])
+      ? (Array.from(new Set(['structuring', 'transaction', ...D.stg])) as StageKey[])
+      : D.stg;
+    return {
+      id: 'cv' + (i + 1),
+      name: r[0],
+      category: CATS[D.c],
+      type: r[2],
+      desc: r[8] || D.d,
+      ticket: r[3],
+      currency: r[4],
+      stages: stg,
+      sectors: r[6].split(','),
+      confidence: r[7],
+      legal: D.legal,
+      source: r[0].includes('archetype')
+        ? 'Archetype — analytical (not a named institution)'
+        : r[9]
+          ? 'Official DFI / Institutional Mandate'
+          : 'Public institutional profile — verify current mandate before use',
+      verified: r[9] ? '2026-11-24' : null,
+      geographies: r[5].split(','),
+      officialUrl: r[9],
+    };
+  }),
+].map((c) => {
+  const geos = [...c.geographies];
+  if (V7_ADD_INDIA_PREFIXES.some((p) => c.name.startsWith(p)) && !geos.includes('India')) {
+    geos.push('India');
+  }
+  if (ADD_NEPAL_PREFIXES.some((p) => c.name.startsWith(p)) && !geos.includes('Nepal')) {
+    geos.push('Nepal');
+  }
+  return normaliseCapitalEvidence({ ...c, geographies: geos });
+});
+
+export const INITIAL_CAPITAL: CapitalProvider[] = RAW_CAPITAL_PROVIDERS;
 
 export const INITIAL_PROJECTS: Record<string, Project> = {
   p1: {
     id: 'p1',
     name: 'Water Treatment Plant Upgrade & NRW Reduction',
+    sponsor: 'Johannesburg Water (SOC) Ltd · City of Johannesburg',
     sector: 'Water & sanitation',
-    jurisdiction: 'South Africa — Metropolitan (City of Johannesburg)',
+    jurisdiction: 'South Africa — Metropolitan (Category A)',
+    jkey: 'za-metro',
+    deliveryModel: 'state',
+    published: false,
     authorityName: 'Johannesburg Water (SOC) Ltd',
     cojEntity: 'Johannesburg Water (SOC) Ltd',
     gdsPillar: 'Pillar 4 · Smart City, Water Security & Climate Adaptation',
@@ -242,7 +428,7 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
     currency: 'ZAR',
     updated: '2026-11-18',
     readiness: 42,
-    desc: 'Johannesburg Water bulk reservoir rehabilitation and Non-Revenue Water (NRW) zone-metering turnaround to curb physical losses.',
+    desc: 'Bulk reservoir rehabilitation and Non-Revenue Water (NRW) zone-metering turnaround to curb physical losses in metropolitan distribution zones.',
     lineFunctionTasks: createDefaultLineFunctionTasks('Johannesburg Water (SOC) Ltd', 'feasibility'),
     stages: [
       {
@@ -306,8 +492,12 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
   p2: {
     id: 'p2',
     name: 'Regional Solar + Storage Programme',
+    sponsor: 'City Power Johannesburg (SOC) Ltd',
     sector: 'Renewable energy',
-    jurisdiction: 'South Africa — Metropolitan (City of Johannesburg)',
+    jurisdiction: 'South Africa — Metropolitan (Category A)',
+    jkey: 'za-metro',
+    deliveryModel: 'ppp-ipp',
+    published: true,
     authorityName: 'City Power Johannesburg (SOC) Ltd',
     cojEntity: 'City Power Johannesburg (SOC) Ltd',
     gdsPillar: 'Pillar 2 · Low-Carbon Energy Transition & Grid Resilience',
@@ -320,7 +510,7 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
     currency: 'ZAR',
     updated: '2026-11-12',
     readiness: 68,
-    desc: 'City Power embedded 80 MW Solar PV + 120 MWh BESS microgrid and substation modernisation portfolio with private wheeling offtake.',
+    desc: 'Embedded 80 MW Solar PV + 120 MWh BESS microgrid and substation modernisation portfolio with private wheeling offtake.',
     lineFunctionTasks: createDefaultLineFunctionTasks('City Power Johannesburg (SOC) Ltd', 'structuring'),
     stages: [
       { name: 'Concept & identification', key: 'concept', status: 'complete', activities: ['Resource assessment', 'Grid screening'], completedActivities: ['Resource assessment', 'Grid screening'], outputs: 'Concept approved.' },
@@ -338,8 +528,12 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
   p3: {
     id: 'p3',
     name: 'Secondary City BRT Corridor',
+    sponsor: 'Johannesburg Development Agency (SOC) Ltd',
     sector: 'Transport / logistics',
-    jurisdiction: 'South Africa — Metropolitan (City of Johannesburg)',
+    jurisdiction: 'South Africa — Metropolitan (Category A)',
+    jkey: 'za-metro',
+    deliveryModel: 'state',
+    published: false,
     authorityName: 'Johannesburg Development Agency (SOC) Ltd',
     cojEntity: 'Johannesburg Development Agency (SOC) Ltd',
     gdsPillar: 'Pillar 3 · Inclusive Economic Growth & Corridors of Freedom',
@@ -352,7 +546,7 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
     currency: 'ZAR',
     updated: '2026-10-30',
     readiness: 22,
-    desc: 'JDA & Rea Vaya BRT Phase 1C transit-oriented corridor, e-bus depot readiness, and station precincts connecting Alexandra, Sandton, and Inner City.',
+    desc: 'Transit-oriented corridor, e-bus depot readiness, and station precincts linking urban growth nodes.',
     lineFunctionTasks: createDefaultLineFunctionTasks('Johannesburg Development Agency (SOC) Ltd', 'concept'),
     stages: [
       { name: 'Concept & identification', key: 'concept', status: 'active', activities: ['Corridor alignment', 'Ridership estimate', 'Institutional mandate check'], completedActivities: ['Corridor alignment'], outputs: 'Draft concept note.' },
@@ -369,9 +563,13 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
   },
   p4: {
     id: 'p4',
-    name: 'Pikitup Robinson Deep Landfill Gas-to-Energy & Waste Recovery',
+    name: 'Robinson Deep Landfill Gas-to-Energy & Waste Recovery',
+    sponsor: 'Pikitup Johannesburg (SOC) Ltd',
     sector: 'Climate adaptation',
-    jurisdiction: 'South Africa — Metropolitan (City of Johannesburg)',
+    jurisdiction: 'South Africa — Metropolitan (Category A)',
+    jkey: 'za-metro',
+    deliveryModel: 'ppp-bot',
+    published: false,
     authorityName: 'Pikitup Johannesburg (SOC) Ltd',
     cojEntity: 'Pikitup Johannesburg (SOC) Ltd',
     gdsPillar: 'Pillar 1 · Sustainable Services & Circular Infrastructure',
@@ -384,19 +582,401 @@ export const INITIAL_PROJECTS: Record<string, Project> = {
     currency: 'ZAR',
     updated: '2026-11-22',
     readiness: 51,
-    desc: 'Pikitup methane capture, material recovery facility (MRF), and 14 MW baseload landfill gas power plant feeding City Power grid under MFMA s120 PPP.',
+    desc: 'Methane capture, material recovery facility (MRF), and 14 MW baseload landfill gas power plant structured under municipal PPP rules.',
     lineFunctionTasks: createDefaultLineFunctionTasks('Pikitup Johannesburg (SOC) Ltd', 'feasibility'),
     stages: [
       { name: 'Concept & identification', key: 'concept', status: 'complete', activities: ['Waste audit & methane flare log', 'Site geotechnical check'], completedActivities: ['Waste audit & methane flare log', 'Site geotechnical check'], outputs: 'Pre-feasibility approved.' },
-      { name: 'Pre-feasibility & feasibility', key: 'feasibility', status: 'active', activities: ['MFMA s120 Regulation 16 views', 'Grid wheeling agreement with City Power', 'Carbon credit registration'], completedActivities: ['Carbon credit registration'], outputs: 'National Treasury PPP Unit views awaited.' },
+      { name: 'Pre-feasibility & feasibility', key: 'feasibility', status: 'active', activities: ['MFMA s120 Regulation 16 views', 'Grid wheeling agreement with utility', 'Carbon credit registration'], completedActivities: ['Carbon credit registration'], outputs: 'Treasury PPP Unit views awaited.' },
       { name: 'Structuring & bankability', key: 'structuring', status: 'pending', activities: ['Concession RFP & tariff wrap'], completedActivities: [], outputs: '—' },
       { name: 'Transaction & close', key: 'transaction', status: 'pending', activities: ['Preferred bidder close'], completedActivities: [], outputs: '—' },
       { name: 'Construction', key: 'construction', status: 'pending', activities: ['Gas turbines & MRF commissioning'], completedActivities: [], outputs: '—' },
       { name: 'Operations', key: 'ops', status: 'pending', activities: ['20-year BOT concession'], completedActivities: [], outputs: '—' },
     ],
     gaps: [
-      { gap: 'MFMA s120 National Treasury Views pending', severity: 'critical', stage: 'Feasibility', remedy: 'Submit Regulation 16 feasibility dossier to Gauteng Treasury & GTAC', status: 'In progress' },
-      { gap: 'Inter-entity wheeling PPA between Pikitup & City Power', severity: 'high', stage: 'Structuring', remedy: 'Execute City Power back-to-back tariff schedule', status: 'Open' },
+      { gap: 'MFMA s120 Treasury Views pending', severity: 'critical', stage: 'Feasibility', remedy: 'Submit Regulation 16 feasibility dossier to Provincial Treasury & GTAC', status: 'In progress' },
+      { gap: 'Inter-entity wheeling PPA between waste & power utilities', severity: 'high', stage: 'Structuring', remedy: 'Execute back-to-back tariff schedule', status: 'Open' },
+    ],
+  },
+  // ============================================================
+  // v7 Pan-African, India & Global Illustrative Municipal/PPP Portfolio + Nepal
+  // ============================================================
+  p5: {
+    id: 'p5',
+    name: 'Lagos State Inland Waterways Ferry Terminals PPP',
+    sponsor: 'Lagos State Waterways Authority (LASWA)',
+    sector: 'Transport / logistics',
+    jurisdiction: 'Nigeria — State Government / FCT',
+    jkey: 'ng-prov',
+    deliveryModel: 'ppp-conc',
+    published: false,
+    authorityName: 'Lagos State Office of Public-Private Partnerships',
+    rec: 'ECOWAS',
+    stage: 'feasibility',
+    capex: 180000e6,
+    currency: 'NGN',
+    updated: '2026-11-16',
+    readiness: 34,
+    desc: 'Concession for six ferry terminals and fleet-renewal on Lagos lagoon routes procured under the Lagos State PPP Law.',
+    stages: [],
+    gaps: [
+      { gap: 'Outline business case not yet approved by state PPP office', severity: 'critical', stage: 'Feasibility', remedy: 'Complete OBC (demand, VfM, affordability)', status: 'Open' },
+      { gap: 'Ridership study pre-dates new BRT/rail links', severity: 'high', stage: 'Feasibility', remedy: 'Updated multimodal demand model', status: 'Open' },
+    ],
+  },
+  p6: {
+    id: 'p6',
+    name: 'Nairobi Solid Waste Transfer Stations & Engineered Landfill',
+    sponsor: 'Nairobi City County Government',
+    sector: 'Municipal services',
+    jurisdiction: 'Kenya — County Government',
+    jkey: 'ke-muni',
+    deliveryModel: 'sovguar',
+    published: false,
+    authorityName: 'Nairobi City County Treasury',
+    rec: 'EAC',
+    stage: 'feasibility',
+    capex: 14000e6,
+    currency: 'KES',
+    updated: '2026-11-14',
+    readiness: 31,
+    desc: 'Three transfer stations, weighbridge network, and engineered landfill cell requiring national guarantee & county assembly Art. 212 approval.',
+    stages: [],
+    gaps: [
+      { gap: 'National government guarantee not yet requested', severity: 'critical', stage: 'Structuring', remedy: 'Submit National Treasury guarantee request with County Assembly resolution', status: 'Open' },
+      { gap: 'County debt-ceiling headroom (20% audited revenue) unconfirmed', severity: 'high', stage: 'Feasibility', remedy: 'County treasury debt-sustainability analysis', status: 'In progress' },
+    ],
+  },
+  p7: {
+    id: 'p7',
+    name: 'Kenya Inter-City Toll Road PPP — Dual Carriageway',
+    sponsor: 'Kenya National Highways Authority (KeNHA)',
+    sector: 'Transport / logistics',
+    jurisdiction: 'Kenya — National / Federal',
+    jkey: 'ke-nat',
+    deliveryModel: 'ppp-conc',
+    published: true,
+    authorityName: 'Kenya PPP Directorate',
+    rec: 'EAC',
+    stage: 'structuring',
+    capex: 155000e6,
+    currency: 'KES',
+    updated: '2026-11-20',
+    readiness: 80,
+    desc: '175 km user-pays toll road concession under the PPP Act 2021. Feasibility approved; seeking sponsor consortium and senior lenders.',
+    stages: [],
+    gaps: [
+      { gap: 'Traffic risk sharing (minimum revenue guarantee) not settled', severity: 'high', stage: 'Structuring', remedy: 'Fiscal commitment assessment with National Treasury', status: 'Open' },
+    ],
+  },
+  p8: {
+    id: 'p8',
+    name: 'Senegal Utility-Scale Solar PV + Battery Storage IPP',
+    sponsor: 'Senelec & Ministry of Energy, Senegal',
+    sector: 'Renewable energy',
+    jurisdiction: 'Senegal — National / Federal',
+    jkey: 'sn-nat',
+    deliveryModel: 'ppp-ipp',
+    published: true,
+    authorityName: 'UNAPPP / Senelec',
+    rec: 'ECOWAS',
+    stage: 'structuring',
+    capex: 90000e6,
+    currency: 'XOF',
+    updated: '2026-11-19',
+    readiness: 76,
+    desc: '120 MWp solar PV with 60 MWh BESS procured competitively under Loi n° 2021-23 with a 25-year PPA.',
+    stages: [],
+    gaps: [
+      { gap: 'PPA payment-security mechanism not finalised', severity: 'high', stage: 'Structuring', remedy: 'Liquidity facility / partial risk guarantee', status: 'Open' },
+    ],
+  },
+  p9: {
+    id: 'p9',
+    name: 'Dakar Coastal Flood Protection & Stormwater Drainage',
+    sponsor: 'Ville de Dakar',
+    sector: 'Climate adaptation',
+    jurisdiction: 'Senegal — Municipality / Local Authority',
+    jkey: 'sn-muni',
+    deliveryModel: 'state',
+    published: false,
+    authorityName: 'Ville de Dakar',
+    rec: 'ECOWAS',
+    stage: 'concept',
+    capex: 30000e6,
+    currency: 'XOF',
+    updated: '2026-11-09',
+    readiness: 18,
+    desc: 'Drainage trunk mains, retention basins and coastal protection requiring tutelle approval within WAEMU framework.',
+    stages: [],
+    gaps: [
+      { gap: 'Borrowing approval route (tutelle) unconfirmed', severity: 'critical', stage: 'Concept', remedy: 'Written Ministry of Finance approval confirmation', status: 'Open' },
+    ],
+  },
+  p10: {
+    id: 'p10',
+    name: 'Accra Central Market & Transport Terminal Redevelopment',
+    sponsor: 'Accra Metropolitan Assembly (AMA)',
+    sector: 'Municipal services',
+    jurisdiction: 'Ghana — Municipality / Local Authority',
+    jkey: 'gh-muni',
+    deliveryModel: 'ppp-conc',
+    published: false,
+    authorityName: 'Accra Metropolitan Assembly / PPP Office',
+    rec: 'ECOWAS',
+    stage: 'feasibility',
+    capex: 650e6,
+    currency: 'GHS',
+    updated: '2026-11-11',
+    readiness: 36,
+    desc: 'Redevelopment of central market with integrated bus terminal under Act 1039 PPP concession.',
+    stages: [],
+    gaps: [
+      { gap: 'Ministry of Finance position on MMDA contingent liabilities', severity: 'high', stage: 'Structuring', remedy: 'Early engagement with PPP Office (Act 1039)', status: 'Open' },
+    ],
+  },
+  p11: {
+    id: 'p11',
+    name: 'Addis Ababa Wastewater Treatment Plant Expansion',
+    sponsor: 'Addis Ababa Water and Sewerage Authority (AAWSA)',
+    sector: 'Water & sanitation',
+    jurisdiction: 'Ethiopia — Metropolitan / Charter City',
+    jkey: 'et-metro',
+    deliveryModel: 'sovguar',
+    published: false,
+    authorityName: 'Addis Ababa City Administration / Federal MoF',
+    rec: 'COMESA',
+    stage: 'structuring',
+    capex: 18000e6,
+    currency: 'ETB',
+    updated: '2026-11-13',
+    readiness: 52,
+    desc: 'Capacity expansion and sewer extension structured via federal sovereign loan on-lent to the city.',
+    stages: [],
+    gaps: [
+      { gap: 'City borrowing powers & MoF on-lending opinion pending', severity: 'critical', stage: 'Structuring', remedy: 'Legal opinion on Proclamation 361/2003 & MoF on-lending', status: 'Open' },
+    ],
+  },
+  p12: {
+    id: 'p12',
+    name: 'City of Kigali Bulk Infrastructure for Affordable Housing',
+    sponsor: 'City of Kigali',
+    sector: 'Municipal services',
+    jurisdiction: 'Rwanda — Metropolitan / Charter City',
+    jkey: 'rw-metro',
+    deliveryModel: 'state',
+    published: false,
+    authorityName: 'City of Kigali / RDB / MINECOFIN',
+    rec: 'EAC',
+    stage: 'structuring',
+    capex: 45000e6,
+    currency: 'RWF',
+    updated: '2026-11-17',
+    readiness: 58,
+    desc: 'Roads, drainage, water and power connections for serviced housing sites.',
+    stages: [],
+    gaps: [
+      { gap: 'MINECOFIN authorisation for city borrowing', severity: 'high', stage: 'Structuring', remedy: 'Submit borrowing request with fiscal analysis', status: 'In progress' },
+    ],
+  },
+  p13: {
+    id: 'p13',
+    name: 'Casablanca Tramway Line Extension',
+    sponsor: 'Casa Transports SA (Casablanca SDL)',
+    sector: 'Transport / logistics',
+    jurisdiction: 'Morocco — Public SPV / Utility',
+    jkey: 'ma-spv',
+    deliveryModel: 'state',
+    published: false,
+    authorityName: 'Casablanca Local Development Company (SDL)',
+    rec: 'North Africa',
+    stage: 'structuring',
+    capex: 3200e6,
+    currency: 'MAD',
+    updated: '2026-11-12',
+    readiness: 60,
+    desc: 'Tram line extension delivered by municipal SDL financed by state, commune and DFI loans.',
+    stages: [],
+    gaps: [
+      { gap: 'Commune and state convention de financement pending signature', severity: 'high', stage: 'Structuring', remedy: 'Sign convention de financement', status: 'In progress' },
+    ],
+  },
+  p14: {
+    id: 'p14',
+    name: 'Kinshasa Water Distribution Network Extension — Eastern Districts',
+    sponsor: 'REGIDESO / Kinshasa Provincial Water Service',
+    sector: 'Water & sanitation',
+    jurisdiction: 'DR Congo — Provincial / State',
+    jkey: 'cd-prov',
+    deliveryModel: 'sovguar',
+    published: false,
+    authorityName: 'Kinshasa City-Province & REGIDESO',
+    rec: 'ECCAS',
+    stage: 'concept',
+    capex: 85e6,
+    currency: 'USD',
+    updated: '2026-11-05',
+    readiness: 15,
+    desc: 'Network extension for unserved eastern districts with USD-linked tariff collection.',
+    stages: [],
+    gaps: [
+      { gap: 'Provincial borrowing authority unsettled under LOFIP', severity: 'critical', stage: 'Concept', remedy: 'Legal mapping of LOFIP & central authorisation', status: 'Open' },
+    ],
+  },
+  p15: {
+    id: 'p15',
+    name: 'Dar es Salaam Urban Stormwater Drainage & Flood Resilience',
+    sponsor: 'Dar es Salaam City Council',
+    sector: 'Climate adaptation',
+    jurisdiction: 'Tanzania — Municipality / Local Authority',
+    jkey: 'tz-muni',
+    deliveryModel: 'state',
+    published: false,
+    authorityName: 'Dar es Salaam City Council / PO-RALG',
+    rec: 'SADC',
+    stage: 'feasibility',
+    capex: 260000e6,
+    currency: 'TZS',
+    updated: '2026-11-08',
+    readiness: 28,
+    desc: 'Primary drainage channels and flood-retention works in high-risk urban wards.',
+    stages: [],
+    gaps: [
+      { gap: 'Ministerial approval for council borrowing (Cap. 290)', severity: 'high', stage: 'Structuring', remedy: 'Request under Local Government Finances Act', status: 'Open' },
+    ],
+  },
+  p16: {
+    id: 'p16',
+    name: 'Lusaka Municipal Rooftop Solar & LED Street-Lighting Programme',
+    sponsor: 'Lusaka City Council',
+    sector: 'Renewable energy',
+    jurisdiction: 'Zambia — Municipality / Local Authority',
+    jkey: 'zm-muni',
+    deliveryModel: 'ppp-avail',
+    published: false,
+    authorityName: 'Lusaka City Council / MoF PPP Dept.',
+    rec: 'SADC',
+    stage: 'feasibility',
+    capex: 600e6,
+    currency: 'ZMW',
+    updated: '2026-11-10',
+    readiness: 27,
+    desc: 'Rooftop solar on council buildings & markets plus LED street lighting under availability-payment contract.',
+    stages: [],
+    gaps: [
+      { gap: 'Ministerial consent for availability payments & revenue escrow', severity: 'critical', stage: 'Structuring', remedy: 'Map consent under Local Government Act 2019', status: 'Open' },
+    ],
+  },
+  p17: {
+    id: 'p17',
+    name: 'Pune-Type ULB 24×7 Water Supply — SEBI Municipal Bond',
+    sponsor: 'Municipal Corporation (Urban Local Body)',
+    sector: 'Water & sanitation',
+    jurisdiction: 'India — Municipality / Local Authority (ULB)',
+    jkey: 'in-muni',
+    deliveryModel: 'state',
+    published: true,
+    authorityName: 'Urban Local Body / State Urban Development Dept.',
+    rec: 'South Asia',
+    stage: 'transaction',
+    capex: 24000e6,
+    currency: 'INR',
+    updated: '2026-11-21',
+    readiness: 74,
+    desc: 'District metering, storage and 24×7 pressurized supply financed via SEBI-listed INR municipal bonds (escrowed water charges) & central AMRUT grants.',
+    stages: [],
+    gaps: [
+      { gap: 'Escrow of water charges with debenture trustee to be finalised', severity: 'medium', stage: 'Transaction', remedy: 'Execute escrow agreement', status: 'In progress' },
+    ],
+  },
+  p18: {
+    id: 'p18',
+    name: 'Maharashtra Multimodal Logistics Park PPP (VGF)',
+    sponsor: 'State Infrastructure Development Corporation SPV',
+    sector: 'Ports & logistics',
+    jurisdiction: 'India — Public SPV / Utility',
+    jkey: 'in-spv',
+    deliveryModel: 'ppp-conc',
+    published: true,
+    authorityName: 'State Infrastructure SPV / DEA VGF Empowered Committee',
+    rec: 'South Asia',
+    stage: 'structuring',
+    capex: 42000e6,
+    currency: 'INR',
+    updated: '2026-11-20',
+    readiness: 78,
+    desc: 'Rail-linked multimodal logistics park procured as PPP concession with Central VGF grant & INR institutional debt.',
+    stages: [],
+    gaps: [
+      { gap: 'VGF Empowered Committee final approval pending', severity: 'medium', stage: 'Structuring', remedy: 'Submit appraisal to DEA', status: 'In progress' },
+    ],
+  },
+  p19: {
+    id: 'p19',
+    name: 'Indore-Type Smart City Bio-CNG Plant from Municipal Waste',
+    sponsor: 'Smart City SPV (State / ULB 50:50)',
+    sector: 'Municipal services',
+    jurisdiction: 'India — Public SPV / Utility',
+    jkey: 'in-spv',
+    deliveryModel: 'ppp-bot',
+    published: false,
+    authorityName: 'Smart City Development Corporation SPV',
+    rec: 'South Asia',
+    stage: 'structuring',
+    capex: 1600e6,
+    currency: 'INR',
+    updated: '2026-11-15',
+    readiness: 55,
+    desc: 'Segregated municipal organic waste to Bio-CNG BOT plant with city transit bus fleet offtake.',
+    stages: [],
+    gaps: [
+      { gap: 'Waste-supply guarantee and Bio-CNG offtake price mechanism', severity: 'high', stage: 'Structuring', remedy: 'Sign supply & offtake term sheets', status: 'Open' },
+    ],
+  },
+  // Nepal National & Municipal Projects
+  p20: {
+    id: 'p20',
+    name: 'Kathmandu Valley Urban Water & Non-Revenue Water Renewal',
+    sponsor: 'Kathmandu Upatyaka Khanepani Limited (KUKL) · Town Development Fund',
+    sector: 'Water & sanitation',
+    jurisdiction: 'Nepal — Metropolitan / Municipality (Palika)',
+    jkey: 'np-muni',
+    deliveryModel: 'sovguar',
+    published: false,
+    authorityName: 'Kathmandu Metropolitan City / TDF Nepal',
+    rec: 'South Asia',
+    stage: 'feasibility',
+    capex: 18500e6,
+    currency: 'NPR',
+    updated: '2026-11-22',
+    readiness: 46,
+    desc: 'Secondary/tertiary water distribution renewal, DMA metering, and wastewater interceptor expansion blended through ADB, TDF Nepal & municipal tariff reform.',
+    stages: [],
+    gaps: [
+      { gap: 'Sub-sovereign on-lending & TDF tariff covariance confirmation', severity: 'critical', stage: 'Feasibility', remedy: 'Confirm Ministry of Finance on-lending schedule & municipal tariff revision', status: 'In progress' },
+      { gap: 'DMA zone NRW baseline audit completion', severity: 'high', stage: 'Feasibility', remedy: 'Complete independent hydraulic audit under ADB TA', status: 'Open' },
+    ],
+  },
+  p21: {
+    id: 'p21',
+    name: 'Dudh Koshi / Upper Trishuli Peaking Hydro + BESS Cross-Border IPP',
+    sponsor: 'Nepal Electricity Authority (NEA) · Investment Board Nepal (IBN)',
+    sector: 'Renewable energy',
+    jurisdiction: 'Nepal — Federal / National',
+    jkey: 'np-nat',
+    deliveryModel: 'ppp-ipp',
+    published: true,
+    authorityName: 'Investment Board Nepal (IBN) & Nepal Electricity Authority',
+    rec: 'South Asia',
+    stage: 'structuring',
+    capex: 145000e6,
+    currency: 'NPR',
+    updated: '2026-11-23',
+    readiness: 66,
+    desc: 'Clean peaking run-of-river hydropower & cross-border 400kV evacuation corridor supplying domestic demand and India export PPA tranches via HIDCL, NIFRA & ADB.',
+    stages: [],
+    gaps: [
+      { gap: 'Cross-border INR/USD PPA wheeling tariff & NRB FX repatriation hedging', severity: 'high', stage: 'Structuring', remedy: 'Lock NEA–NVVN power trade indexation & NRB FITTA loan approval', status: 'In progress' },
+      { gap: 'Glacial lake outburst flood (GLOF) climate resilience design', severity: 'medium', stage: 'Structuring', remedy: 'Finalize IFC Performance Standards climate addendum', status: 'Open' },
     ],
   },
   ...SOURCED_OFFICIAL_PROJECT_MAP,
@@ -406,6 +986,8 @@ export const INITIAL_ENGAGEMENTS: Record<string, Engagement> = {
   'p1-c1': {
     status: 'interest',
     date: '2026-11-10',
+    initiator: 'owner',
+    partyKind: 'capital',
     note: 'Interested in PPF application support',
     qaLog: [
       { id: 'm1', author: 'DBSA PPF Desk', date: '2026-11-11', text: 'Confirm council resolution timeline for preparation grant recovery terms.' },
@@ -417,6 +999,8 @@ export const INITIAL_ENGAGEMENTS: Record<string, Engagement> = {
   'p1-c2': {
     status: 'nda',
     date: '2026-11-14',
+    initiator: 'owner',
+    partyKind: 'capital',
     note: 'NDA executed; data room opened',
     qaLog: [
       { id: 'm2', author: 'AfDB Water Facility', date: '2026-11-15', text: 'Please upload the preliminary NRW zone metering schematic to folder 02-Technical.' },
@@ -430,238 +1014,110 @@ export const INITIAL_ENGAGEMENTS: Record<string, Engagement> = {
   'p1-c9': {
     status: 'interest',
     date: '2026-11-08',
+    initiator: 'owner',
+    partyKind: 'capital',
     note: 'Initial screening submitted for Budget Facility for Infrastructure window',
     qaLog: [],
     auditTrail: [
       { date: '2026-11-08', event: 'BFI pre-screening submitted' },
     ],
   },
-};
-
-export const JURISDICTION_OPTIONS = [
-  { value: 'za-metro', label: 'South Africa — Metropolitan (City of Johannesburg)' },
-  { value: 'za-muni', label: 'South Africa — Local Municipality' },
-  { value: 'za-nat', label: 'South Africa — National' },
-  { value: 'ke-county', label: 'Kenya — County / National' },
-  { value: 'ng-state', label: 'Nigeria — State / FCT' },
-  { value: 'zm-muni', label: 'Zambia — Local Authority' },
-  { value: 'gh-nat', label: 'Ghana — Region / MMDA' },
-  { value: 'drc-prov', label: 'DRC — Provincial' },
-  { value: 'ug-nat', label: 'Uganda — District / Authority' },
-  { value: 'tz-nat', label: 'Tanzania — Authority / Sovereign' },
-  { value: 'rw-nat', label: 'Rwanda — City / Sovereign' },
-  { value: 'et-nat', label: 'Ethiopia — Region / Sovereign' },
-  { value: 'sn-nat', label: 'Senegal — Region / UEMOA' },
-  { value: 'ci-nat', label: "Côte d'Ivoire — District / UEMOA" },
-  { value: 'cm-nat', label: 'Cameroon — Council / CEMAC' },
-  { value: 'ma-nat', label: 'Morocco — Region / Sovereign' },
-  { value: 'eg-nat', label: 'Egypt — Governorate / Sovereign' },
-  { value: 'tn-nat', label: 'Tunisia — Municipality / Sovereign' },
-  { value: 'bw-nat', label: 'Botswana — Local / Sovereign' },
-  { value: 'na-nat', label: 'Namibia — Municipality / Sovereign' },
-  { value: 'mz-nat', label: 'Mozambique — Municipality / Sovereign' },
-  { value: 'ao-nat', label: 'Angola — Province / Sovereign' },
-  { value: 'zw-nat', label: 'Zimbabwe — Local / Sovereign' },
-  { value: 'af-continental', label: 'Pan-African / AfCFTA Corridor' },
-];
-
-export const LEGAL_STATUS: Record<LegalRuleStatus, { label: string; tone: string }> = {
-  prohibition: { label: 'Express prohibition', tone: 'text-rose-300' },
-  conditional: { label: 'Conditional authority', tone: 'text-amber-300' },
-  approval: { label: 'Admin approval required', tone: 'text-sky-300' },
-  allowed: { label: 'Generally permitted', tone: 'text-teal-300' },
-  unsettled: { label: 'Unsettled', tone: 'text-slate-300' },
-};
-
-export const LEGAL_BY_JURISDICTION: Record<string, JurisdictionLegalProfile> = {
-  'za-muni': {
-    summary:
-      'Long-term borrowing for capital expenditure is conditionally permitted under MFMA. Foreign-currency borrowing and guarantees face tighter constraints.',
-    rules: [
-      { q: 'Borrowing for capital expenditure', status: 'conditional', cite: 'MFMA 56 of 2003, ss 46–48', note: 'Long-term debt only for capital expenditure; council resolution and affordability assessment required.', reviewed: '2026-10-15' },
-      { q: 'Foreign-currency borrowing', status: 'approval', cite: 'MFMA s 48 + NT guidance', note: 'National Treasury approval and FX risk management required.', reviewed: '2026-10-15' },
-      { q: 'Public-private partnerships', status: 'conditional', cite: 'MFMA s 33; TR 16', note: 'PPP feasibility and Treasury approval stages apply.', reviewed: '2026-10-15' },
-      { q: 'Guarantees by municipality', status: 'prohibition', cite: 'MFMA s 50', note: 'May not guarantee debt of other entities except where expressly permitted.', reviewed: '2026-10-15' },
-      { q: 'Pledging project revenue', status: 'conditional', cite: 'MFMA regulations', note: 'Security arrangements limited; enforcement rights constrained.', reviewed: '2026-10-15' },
-      { q: 'Debt ceilings / affordability', status: 'approval', cite: 'NT circulars', note: 'Debt-service ratios inform approval.', reviewed: '2026-10-15' },
-    ],
+  'p7-d21': {
+    status: 'eoi',
+    date: '2026-11-18',
+    initiator: 'party',
+    partyKind: 'developer',
+    note: 'Expression of interest submitted in response to KeNHA / PPP Directorate market sounding.',
+    qaLog: [{ id: 'm4', author: 'Meridiam Origination', date: '2026-11-19', text: 'Sharing indicative 30-year availability/toll hybrid structure options.' }],
+    auditTrail: [{ date: '2026-11-18', event: 'Meridiam submitted EOI for Kenya Inter-City Toll Road PPP' }],
   },
-  'za-metro': {
-    summary: 'Metros have broader capacity but MFMA and National Treasury oversight still apply.',
-    rules: [
-      { q: 'Borrowing for capital expenditure', status: 'conditional', cite: 'MFMA ss 46–48', note: 'Same core framework; often stronger credit histories and municipal bond market access.', reviewed: '2026-10-15' },
-      { q: 'Foreign-currency borrowing', status: 'approval', cite: 'MFMA s 48 + NT guidance', note: 'Subject to National Treasury approval and hedging policy.', reviewed: '2026-10-15' },
-      { q: 'Municipal bond issuance', status: 'conditional', cite: 'MFMA s 46; JSE Debt Listings', note: 'Permitted with council resolution, credit rating, and capital programme ring-fencing.', reviewed: '2026-10-15' },
-    ],
+  'p7-epc-1': {
+    status: 'interest',
+    date: '2026-11-19',
+    initiator: 'party',
+    partyKind: 'developer',
+    note: 'Mota-Engil Africa interested as EPC contractor to concessionaire.',
+    qaLog: [],
+    auditTrail: [{ date: '2026-11-19', event: 'Mota-Engil Africa expressed interest as civil EPC contractor' }],
   },
-  'za-nat': {
-    summary: 'National borrowing governed by PFMA and sovereign debt management framework.',
-    rules: [
-      { q: 'Sovereign borrowing', status: 'conditional', cite: 'PFMA', note: 'Subject to fiscal framework and debt sustainability.', reviewed: '2026-10-15' },
-      { q: 'Sovereign guarantees', status: 'approval', cite: 'PFMA s 70', note: 'Requires concurrence of the Minister of Finance and Fiscal Liability Committee review.', reviewed: '2026-10-15' },
-    ],
+  'p8-epc-8': {
+    status: 'nda',
+    date: '2026-11-17',
+    initiator: 'party',
+    partyKind: 'developer',
+    note: 'Scatec NDA signed; reviewing Senegal grid integration study.',
+    qaLog: [],
+    auditTrail: [{ date: '2026-11-17', event: 'Scatec executed Mutual NDA for 120 MWp Solar + BESS IPP' }],
   },
-  'drc-prov': {
-    summary: 'Provincial borrowing in DRC is constrained; central involvement typically required. Full legal mapping needed before live use.',
-    rules: [
-      { q: 'Provincial borrowing', status: 'unsettled', cite: 'LOFIP / Provincial Fiscal Code', note: 'Prototype placeholder — verify central Ministry of Finance authorisation before structuring.', reviewed: '2026-11-01' },
-      { q: 'Concession & PPP authority', status: 'conditional', cite: 'PPP Law 18/016', note: 'National PPP unit coordination typically required for cross-border lenders.', reviewed: '2026-11-01' },
-    ],
+  'p17-cv4': {
+    status: 'data',
+    date: '2026-11-19',
+    initiator: 'owner',
+    partyKind: 'capital',
+    note: 'HUDCO reviewing ULB water-charge escrow structure and SEBI rating draft.',
+    qaLog: [],
+    auditTrail: [{ date: '2026-11-19', event: 'HUDCO granted Data Room access for escrow verification' }],
   },
-  'ke-county': {
-    summary: 'County borrowing under Kenyan PFMA, subject to national oversight and statutory debt ceilings.',
-    rules: [
-      { q: 'County borrowing', status: 'conditional', cite: 'PFMA Kenya ss 140–142', note: 'County assembly approval, National Treasury guarantee clearance, and fiscal responsibility principles.', reviewed: '2026-09-20' },
-      { q: 'County climate & PPP windows', status: 'allowed', cite: 'Kenyan PPP Act 2021', note: 'Counties may originate PPPs subject to PPP Directorate approval.', reviewed: '2026-09-20' },
-    ],
+  'p18-cv1': {
+    status: 'nda',
+    date: '2026-11-18',
+    initiator: 'party',
+    partyKind: 'capital',
+    note: 'NIIF Master Fund NDA signed for co-investment review alongside DEA VGF.',
+    qaLog: [],
+    auditTrail: [{ date: '2026-11-18', event: 'NIIF NDA executed for Multimodal Logistics Park PPP' }],
   },
-  'zm-muni': {
-    summary: 'Zambian local authority borrowing — confirm current circulars with local counsel.',
-    rules: [
-      { q: 'Local authority borrowing', status: 'conditional', cite: 'Local Government Act / PFMA', note: 'Ministry of Local Government and Finance clearance required.', reviewed: '2026-11-01' },
-    ],
-  },
-  'ng-state': {
-    summary: 'Nigerian States & FCT issue sub-national bonds and concessional facilities under Investments & Securities Act (ISA) and Debt Management Office (DMO) guidelines, often backed by FAAC ISPOs.',
-    rules: [
-      { q: 'Sub-national bond & debt issuance', status: 'conditional', cite: 'ISA s222–227; Fiscal Responsibility Act s44', note: 'Requires State Executive Council & House of Assembly resolution, SEC clearance, and Federal Ministry of Finance/DMO approval.', reviewed: '2026-10-15' },
-      { q: 'FAAC Irrevocable Standing Payment Order (ISPO)', status: 'approval', cite: 'DMO / CBN Guidelines', note: 'Permitted within statutory debt-service-to-FAAC ceiling (40% rule); requires Federal Ministry of Finance sign-off.', reviewed: '2026-10-15' },
-    ],
-  },
-  'gh-nat': {
-    summary: 'Sub-national borrowing in Ghana is tightly restricted under PFM Act 921; major projects structure via national MDAs, Ghana Infrastructure Investment Fund (GIIF), or sovereign-backed PPPs.',
-    rules: [
-      { q: 'MMDA municipal borrowing limits', status: 'approval', cite: 'PFM Act 2016 (Act 921) s74', note: 'Assemblies may borrow only within statutory caps set by the Minister for Finance.', reviewed: '2026-10-10' },
-      { q: 'PPP & concession framework', status: 'allowed', cite: 'Public Private Partnership Act, 2020 (Act 1039)', note: 'Requires Ministry of Finance PPP Committee feasibility and Value-for-Money clearance.', reviewed: '2026-10-10' },
-    ],
-  },
-  'ug-nat': {
-    summary: 'Ugandan district/city borrowing under the Local Governments Act is subject to strict Ministry of Finance caps; large infrastructure typically uses central government on-lending.',
-    rules: [
-      { q: 'District & city authority borrowing', status: 'approval', cite: 'Local Governments Act Cap 243 / PFMA 2015', note: 'Requires Ministerial approval and adherence to 25% locally raised revenue borrowing ceiling.', reviewed: '2026-10-05' },
-    ],
-  },
-  'sn-nat': {
-    summary: 'Senegal operates within the WAEMU/UEMOA BCEAO regulatory zone with zero FX risk against the Euro (XOF peg) and an established PPP framework.',
-    rules: [
-      { q: 'Concessions & sub-national PPPs', status: 'allowed', cite: 'Senegal PPP Law 2021-23; CGCT', note: 'Municipalities (e.g., Dakar) require central Ministry of Finance visa for debt or regional WAEMU bond issuance.', reviewed: '2026-10-12' },
-    ],
-  },
-  'ma-nat': {
-    summary: 'Moroccan Regions & Communes access specialized municipal lender Fonds d’Équipement Communal (FEC) plus regional PPP law frameworks.',
-    rules: [
-      { q: 'Regional & communal borrowing', status: 'conditional', cite: 'Organic Law 111-14 / FEC Framework', note: 'Sub-national capital loans routed through FEC or central-ministry-co-signed DFI credit lines.', reviewed: '2026-10-12' },
-    ],
-  },
-  'eg-nat': {
-    summary: 'Egyptian Governorates operate under central treasury budgets; infrastructure SPVs partner centrally with Ministry of Finance PPP Central Unit, SCZone, or TSFE.',
-    rules: [
-      { q: 'Governorate vs Central PPP origination', status: 'approval', cite: 'PPP Law No. 67 of 2010 (amended)', note: 'Governorate utility projects require Ministry of Finance and Supreme Committee for PPP Affairs approval.', reviewed: '2026-10-12' },
-    ],
-  },
-  'tz-nat': {
-    summary: 'Tanzanian Local Government Authorities borrow only with Ministry of Finance approval; strategic power, water, and rail projects execute via central agencies and the PPP Centre.',
-    rules: [
-      { q: 'Municipal & authority borrowing', status: 'approval', cite: 'Local Government Finances Act; Government Loans, Guarantees & Grants Act', note: 'Requires Minister of Finance approval and debt ceiling verification.', reviewed: '2026-10-18' },
-      { q: 'PPP concessions & unsolicited bids', status: 'conditional', cite: 'PPP Act (Cap 103, amended 2023)', note: 'Routed through Tanzania PPP Centre and Ministry of Finance.', reviewed: '2026-10-18' },
-    ],
-  },
-  'rw-nat': {
-    summary: 'Rwanda centralizes sovereign guarantees through MINECOFIN while empowering City of Kigali, WASAC, and RDB to co-develop green and blended infrastructure SPVs.',
-    rules: [
-      { q: 'Sub-national & utility borrowing', status: 'approval', cite: 'Organic Budget Law; Public Debt Management Act', note: 'City of Kigali and agencies require MINECOFIN sign-off on external or commercial facilities.', reviewed: '2026-10-18' },
-      { q: 'PPP origination & green blending', status: 'allowed', cite: 'PPP Law No. 14/2016; RDB Guidelines', note: 'Streamlined 2-stage feasibility and RDB/MINECOFIN clearance.', reviewed: '2026-10-18' },
-    ],
-  },
-  'et-nat': {
-    summary: 'Ethiopian regional states and utilities structure major infrastructure via Ministry of Finance PPP Directorate-General with NBE FX convertibility approvals.',
-    rules: [
-      { q: 'Regional borrowing vs sovereign on-lending', status: 'prohibition', cite: 'Federal Financial Administration Proclamation 648/2009', note: 'Regional states do not issue external debt independently; MoF structures on-lending and sovereign PPPs.', reviewed: '2026-10-14' },
-      { q: 'FX retention & energy PPPs', status: 'conditional', cite: 'PPP Proclamation 1076/2018; NBE Directive FXD/01/2024', note: 'Strategic PPPs may maintain offshore debt-service reserve accounts subject to NBE approval.', reviewed: '2026-10-14' },
-    ],
-  },
-  'ci-nat': {
-    summary: "Côte d'Ivoire is an active WAEMU PPP market with streamlined CNP-PPP contracting and EUR-pegged XOF liquidity via BOAD and regional banks.",
-    rules: [
-      { q: 'District & communal borrowing', status: 'approval', cite: 'Decree 2018-358 (PPP); Decentralization Code', note: 'Autonomous districts and municipalities require Ministry of Budget/Finance visa for commercial debt.', reviewed: '2026-10-18' },
-      { q: 'PPP & concession authority', status: 'allowed', cite: 'Ordinance 2018-358 / CNP-PPP Framework', note: 'Strong precedent across bridges, IPPs, water, and ports.', reviewed: '2026-10-18' },
-    ],
-  },
-  'cm-nat': {
-    summary: 'Cameroonian Councils access FEICOM and BDEAC domestically; bankable utilities and transport corridors use CARPA PPP frameworks with BEAC FX clearance.',
-    rules: [
-      { q: 'Municipal debt via FEICOM', status: 'conditional', cite: 'General Code of Regional & Local Authorities (Law 2019/024)', note: 'Communal borrowing requires MINFI/MINDDEVEL tutelage visa.', reviewed: '2026-10-10' },
-      { q: 'PPP contracts & concessions', status: 'allowed', cite: 'Law No. 2006/012 (amended 2023) / CARPA', note: 'CARPA manages pre-feasibility validation and tender structuring.', reviewed: '2026-10-10' },
-    ],
-  },
-  'bw-nat': {
-    summary: 'Botswana local authorities rely on central transfers, while parastatals and national PPPs enjoy strong domestic pension liquidity and high sovereign credit standing.',
-    rules: [
-      { q: 'Local council borrowing', status: 'approval', cite: 'Local Government Act; Public Finance Management Act', note: 'External and commercial council borrowing requires Ministry of Finance approval.', reviewed: '2026-10-15' },
-      { q: 'IPP & PPP structuring', status: 'allowed', cite: 'Botswana PPP Policy & Implementation Framework', note: 'Domestic pension funds (BPOPF) actively co-invest in BWP-denominated infrastructure.', reviewed: '2026-10-15' },
-    ],
-  },
-  'na-nat': {
-    summary: 'Namibian local authorities may borrow domestically under Ministry of Finance & Urban Development clearance, benefiting from 1:1 NAD-ZAR CMA liquidity and strong green-energy PPP momentum.',
-    rules: [
-      { q: 'Local authority loans & bonds', status: 'conditional', cite: 'Local Authorities Act 23 of 1992 s30', note: 'Requires Minister of Urban & Rural Development and Finance concurrence.', reviewed: '2026-10-15' },
-      { q: 'PPP & green hydrogen SPVs', status: 'allowed', cite: 'PPP Act 4 of 2017', note: 'Ministry of Finance PPP Unit oversees feasibility and sovereign support assessment.', reviewed: '2026-10-15' },
-    ],
-  },
-  'mz-nat': {
-    summary: 'Mozambican municipalities require central oversight for debt; corridors and power transmission leverage Law 15/2011 PPP mega-project frameworks and Banco de Moçambique FX registration.',
-    rules: [
-      { q: 'Municipal borrowing constraints', status: 'approval', cite: 'Municipal Finance Law 1/2008', note: 'Requires Council of Ministers / Ministry of Economy & Finance authorization.', reviewed: '2026-10-12' },
-      { q: 'Concessions & mega-projects', status: 'conditional', cite: 'PPP Law 15/2011 & Decree 16/2012', note: 'Mandates domestic ownership participation thresholds and Bank of Mozambique loan registration.', reviewed: '2026-10-12' },
-    ],
-  },
-  'ao-nat': {
-    summary: 'Angolan provinces operate under central Public Investment Programme budgets; cross-border transport corridors and utilities structure via MINFIN and national PPP law.',
-    rules: [
-      { q: 'Provincial debt restriction', status: 'prohibition', cite: 'Public Debt Framework Law 1/14', note: 'Provinces cannot contract external debt directly; MINFIN manages sovereign/SOE facilities.', reviewed: '2026-10-12' },
-      { q: 'PPP & corridor concessions', status: 'allowed', cite: 'PPP Law 11/19', note: 'Clear framework for port, rail (Lobito), and power concessions.', reviewed: '2026-10-12' },
-    ],
-  },
-  'tn-nat': {
-    summary: 'Tunisian municipalities borrow through Caisse des Prêts et de Soutien des Collectivités Locales (CPSCL), while utility-scale solar and desalination use concession laws.',
-    rules: [
-      { q: 'Communal borrowing via CPSCL', status: 'conditional', cite: 'Code des Collectivités Locales', note: 'Municipal investments blended via CPSCL and EIB/KfW sub-loans.', reviewed: '2026-10-12' },
-      { q: 'Concession & PPP framework', status: 'allowed', cite: 'PPP Law 2015-49 / IGPPP', note: 'IGPPP oversees national and municipal bankable PPP procurement.', reviewed: '2026-10-12' },
-    ],
-  },
-  'zw-nat': {
-    summary: 'Zimbabwean local authorities require Ministry of Finance and Local Government borrowing powers; bankable infrastructure relies on ring-fenced USD/ZAR tariffs and ZIDA PPP registration.',
-    rules: [
-      { q: 'Local authority borrowing powers', status: 'approval', cite: 'Urban Councils Act (Cap 29:15) s290', note: 'Ministerial borrowing powers and RBZ external debt registration mandatory.', reviewed: '2026-10-12' },
-      { q: 'ZIDA PPP & joint ventures', status: 'conditional', cite: 'ZIDA Act (Cap 14:37)', note: 'Supports ring-fenced SPV escrow structures with IDBZ and Afreximbank.', reviewed: '2026-10-12' },
-    ],
-  },
-  'af-continental': {
-    summary: 'Cross-border AU Agenda 2063 / PIDA PAP-2 corridors require harmonized Inter-Governmental Agreements (IGAs), AfCFTA Protocol alignment, and multi-sovereign SPV treaties.',
-    rules: [
-      { q: 'Cross-border SPV & IGA treaty', status: 'conditional', cite: 'AUDA-NEPAD PIDA PAP-2 / AfCFTA Investment Protocol', note: 'Requires binding host-government Inter-Governmental Agreement and unified tariff/customs regime.', reviewed: '2026-11-01' },
-      { q: 'Multi-country PRI & convertibility', status: 'allowed', cite: 'MIGA / ATIDI / Afreximbank Charters', note: 'Preferred Creditor Status waives withholding/FX restrictions across member states.', reviewed: '2026-11-01' },
-    ],
+  'p20-cv21': {
+    status: 'interest',
+    date: '2026-11-22',
+    initiator: 'owner',
+    partyKind: 'capital',
+    note: 'Town Development Fund (TDF Nepal) screening KUKL municipal water loss turnaround package.',
+    qaLog: [],
+    auditTrail: [{ date: '2026-11-22', event: 'Borrower submitted Kathmandu Valley Water dossier to TDF Nepal' }],
   },
 };
+
+export const JURISDICTION_OPTIONS = GLOBAL_JURISDICTION_OPTIONS.map((j) => ({
+  value: j.key,
+  label: j.label,
+  country: j.country,
+  currency: j.currency,
+  coverage: j.coverage,
+  level: j.level,
+}));
+
+export const LEGAL_STATUS: Record<
+  'prohibition' | 'conditional' | 'approval' | 'allowed' | 'unsettled',
+  { label: string; tone: string }
+> = {
+  prohibition: { label: LEGAL_STATUS_LABELS.prohibition, tone: 'text-rose-300' },
+  conditional: { label: LEGAL_STATUS_LABELS.conditional, tone: 'text-amber-300' },
+  approval: { label: LEGAL_STATUS_LABELS.approval, tone: 'text-sky-300' },
+  allowed: { label: LEGAL_STATUS_LABELS.allowed, tone: 'text-teal-300' },
+  unsettled: { label: LEGAL_STATUS_LABELS.unsettled, tone: 'text-slate-300' },
+};
+
+export const LEGAL_BY_JURISDICTION = GLOBAL_LEGAL_BY_JURISDICTION;
+export { coverageCounts, DELIVERY_MODELS };
 
 export const SCENARIOS: FinancingScenario[] = [
   {
     id: 'A',
-    name: 'DFI concessional (ZAR)',
-    desc: 'Single ZAR concessional DFI loan.',
-    components: [{ label: 'DFI loan', amount: 420e6, rate: 0.08, years: 15, grace: 3, ccy: 'ZAR', fl: 0.5 }],
-    legal: 'Subject to municipal approval and affordability.',
+    name: 'DFI concessional (local currency)',
+    desc: 'Single local-currency concessional DFI loan.',
+    components: [{ label: 'DFI loan', share: 1, amount: 420e6, rate: 0.08, years: 15, grace: 3, ccy: 'ZAR', fl: 0.5, fx: false, fee: 0.005 }],
+    legal: 'Subject to municipal/public approval and affordability.',
     time: '9–15 months',
   },
   {
     id: 'B',
     name: 'Blended (grant + concessional + commercial)',
-    desc: 'R120m grant, R200m concessional, R100m commercial.',
+    desc: '≈29% grant, ≈48% concessional, ≈24% commercial.',
     components: [
-      { label: 'Grant', amount: 120e6, rate: 0, years: 0, grace: 0, ccy: 'ZAR', grant: true },
-      { label: 'Concessional', amount: 200e6, rate: 0.065, years: 18, grace: 3, ccy: 'ZAR', fl: 0.5 },
-      { label: 'Commercial', amount: 100e6, rate: 0.11, years: 10, grace: 1, ccy: 'ZAR', fl: 1 },
+      { label: 'Grant', share: 120 / 420, amount: 120e6, rate: 0, years: 0, grace: 0, ccy: 'ZAR', grant: true, fx: false },
+      { label: 'Concessional', share: 200 / 420, amount: 200e6, rate: 0.065, years: 18, grace: 3, ccy: 'ZAR', fl: 0.5, fx: false, fee: 0.005 },
+      { label: 'Commercial', share: 100 / 420, amount: 100e6, rate: 0.11, years: 10, grace: 1, ccy: 'ZAR', fl: 1, fx: false, fee: 0.01 },
     ],
     legal: 'Grant requires eligible criteria. Strong analytical candidate.',
     time: '12–18 months',
@@ -670,21 +1126,34 @@ export const SCENARIOS: FinancingScenario[] = [
   {
     id: 'C',
     name: 'Commercial only',
-    desc: 'Full commercial bank debt.',
-    components: [{ label: 'Commercial', amount: 420e6, rate: 0.115, years: 10, grace: 1, ccy: 'ZAR', fl: 1 }],
+    desc: 'Full commercial bank debt in local currency.',
+    components: [{ label: 'Commercial', share: 1, amount: 420e6, rate: 0.115, years: 10, grace: 1, ccy: 'ZAR', fl: 1, fx: false, fee: 0.01 }],
     legal: 'Compatible but may breach affordability norms.',
     time: '6–9 months',
   },
   {
     id: 'D',
-    name: 'ECA + commercial',
-    desc: 'R180m ECA (USD) + R240m ZAR commercial.',
+    name: 'ECA (USD) + commercial',
+    desc: '≈43% USD ECA-covered loan + ≈57% local commercial.',
     components: [
-      { label: 'ECA USD', amount: 180e6, rate: 0.085, years: 12, grace: 2, ccy: 'USD', fl: 0.25 },
-      { label: 'Commercial ZAR', amount: 240e6, rate: 0.11, years: 10, grace: 1, ccy: 'ZAR', fl: 1 },
+      { label: 'ECA USD', share: 180 / 420, amount: 180e6, rate: 0.085, years: 12, grace: 2, ccy: 'USD', fl: 0.25, fx: true, fee: 0.06 },
+      { label: 'Commercial local', share: 240 / 420, amount: 240e6, rate: 0.11, years: 10, grace: 1, ccy: 'ZAR', fl: 1, fx: false, fee: 0.01 },
     ],
-    legal: 'ECA export-content rules; municipal approval required.',
+    legal: 'ECA export-content rules; check host FX borrowing limits.',
     time: '9–14 months',
+    usesFx: true,
+  },
+  {
+    id: 'E',
+    name: 'ECA-covered local-currency loan via local bank',
+    desc: 'Local bank lends in local currency under ECA cover; no FX pass-through (hedging priced into rate). Inferred structure.',
+    components: [
+      { label: 'ECA-covered local loan', share: 180 / 420, amount: 180e6, rate: 0.105, years: 12, grace: 2, ccy: 'ZAR', fl: 0.5, fx: false, fee: 0.05 },
+      { label: 'Commercial local', share: 240 / 420, amount: 240e6, rate: 0.11, years: 10, grace: 1, ccy: 'ZAR', fl: 1, fx: false, fee: 0.01 },
+    ],
+    legal: 'No statutory foreign-currency prohibition breach; commercial bank intermediation & ECA content rules apply.',
+    time: '10–16 months',
+    inferred: true,
   },
 ];
 
@@ -716,6 +1185,16 @@ export const TRANSACTIONS: TransactionRecord[] = [
   { project: 'Mini-grid programme', country: 'DRC', providers: 'Climate fund + DFI', structure: 'Results-based + equity', amount: '~$60m', year: '2024', status: 'Preparation' },
   { project: 'NRW programme', country: 'Kenya', providers: 'AFD + grant', structure: 'Concessional + TA', amount: '€45m', year: '2022', status: 'Closed' },
   { project: 'Airport terminal', country: 'Senegal', providers: 'ECA + commercial', structure: 'Buyer credit', amount: '~$350m', year: '2020', status: 'Closed' },
+  { project: 'Municipal water bonds (ULB)', country: 'India', providers: 'Domestic bond investors + state/central grants', structure: 'SEBI-listed municipal bond (escrowed revenue)', amount: '~₹2bn', year: '2018', status: 'Closed' },
+  { project: 'Metro rail line', country: 'India', providers: 'JICA / ADB / AIIB + state', structure: 'Sovereign loan passed to state SPV', amount: '~$1bn', year: '2022', status: 'Closed' },
+  { project: 'Urban toll road PPP', country: 'Senegal', providers: 'DFIs + commercial', structure: 'Concession', amount: '~€300m', year: '2013', status: 'Closed' },
+  { project: 'Bus rapid transit', country: "Côte d'Ivoire", providers: 'MDB + state', structure: 'Sovereign loan', amount: '~$300m', year: '2023', status: 'Preparation' },
+  { project: 'Municipal solid waste', country: 'Morocco', providers: 'FEC + commune budget', structure: 'Communal loan + PPP O&M', amount: '~MAD 400m', year: '2021', status: 'Closed' },
+  { project: 'Urban water network', country: 'Ethiopia', providers: 'MDB sovereign loan', structure: 'On-lent to city utility', amount: '~$200m', year: '2020', status: 'Closed' },
+  { project: 'Affordable housing infrastructure', country: 'Rwanda', providers: 'DFI + national budget', structure: 'Sovereign-guaranteed', amount: '~$150m', year: '2022', status: 'Closed' },
+  { project: 'Arun-3 Hydropower IPP', country: 'Nepal', providers: 'SJVN / SBI / Nabil / Everest / ADB', structure: 'Cross-border PDA Build-Own-Operate-Transfer', amount: '~$1.4bn', year: '2020', status: 'Implementation' },
+  { project: 'Melamchi Valley Water Distribution', country: 'Nepal', providers: 'ADB + JICA + GoN / TDF', structure: 'Concessional sovereign on-lent', amount: '~$464m', year: '2022', status: 'Implementation' },
+  { project: 'Lobito Atlantic Rail Corridor', country: 'Angola / DRC', providers: 'AFC + US DFC + Trafigura / Mota-Engil', structure: 'Cross-border rail concession', amount: '~$555m', year: '2024', status: 'Implementation' },
 ];
 
 export const FLOW_DATA: FlowArc[] = [
@@ -906,6 +1385,15 @@ export const FLOW_DATA: FlowArc[] = [
   { from: 'GRC', to: 'Egypt', vol: 140, type: 'commercial', sector: 'GREGY EastMed Interconnector & Solar' },
   { from: 'GRC', to: 'Nigeria', vol: 85, type: 'eca', sector: 'EPC Gas-to-Power & Industrial Turbines' },
   { from: 'DEU', to: 'GRC', vol: 110, type: 'dfi', sector: 'EIB & KfW Aegean Grid Modernisation' },
+
+  // Nepal & Himalayan South Asia Corridors (Bi-Directional Inbound + Outbound Power Trade)
+  { from: 'India', to: 'Nepal', vol: 185, type: 'commercial', sector: 'Arun-3 / Cross-Border Hydro & Grid' },
+  { from: 'CHN', to: 'Nepal', vol: 115, type: 'eca', sector: 'Hydropower Tunnel & Highway EPC' },
+  { from: 'JPN', to: 'Nepal', vol: 75, type: 'dfi', sector: 'JICA Urban Water & Nagdhunga Tunnel' },
+  { from: 'USA', to: 'Nepal', vol: 85, type: 'grant', sector: 'MCC 400kV Transmission & Road Rehab' },
+  { from: 'DEU', to: 'Nepal', vol: 50, type: 'dfi', sector: 'KfW Green Recovery & Hydro Transmission' },
+  { from: 'GBR', to: 'Nepal', vol: 45, type: 'dfi', sector: 'BII / NIBBL Clean Energy & Infra' },
+  { from: 'Nepal', to: 'India', vol: 95, type: 'commercial', sector: 'Cross-Border Clean Hydro Energy Wheeling' },
 ];
 
 export const CENTROIDS: Record<string, [number, number]> = {
@@ -935,6 +1423,7 @@ export const CENTROIDS: Record<string, [number, number]> = {
   JPN: [138, 36],
   KOR: [127.8, 36.5],
   India: [78.9, 21.5],
+  Nepal: [85.3, 27.7],
   SGP: [103.8, 1.35],
   AUS: [134, -25],
   IDN: [117, -2],
@@ -1003,6 +1492,7 @@ export const NAME_TO_KEY: Record<string, string> = {
   Japan: 'JPN',
   'South Korea': 'KOR',
   India: 'India',
+  Nepal: 'Nepal',
   Singapore: 'SGP',
   Australia: 'AUS',
   Indonesia: 'IDN',
@@ -1057,6 +1547,7 @@ export const KEY_TO_DISPLAY: Record<string, string> = {
   JPN: 'Japan',
   KOR: 'South Korea',
   India: 'India',
+  Nepal: 'Nepal',
   SGP: 'Singapore',
   AUS: 'Australia',
   IDN: 'Indonesia',
@@ -1086,11 +1577,11 @@ export const KEY_TO_DISPLAY: Record<string, string> = {
 export const COUNTRY_JURISDICTION_LINK: Record<string, string> = {
   ZAF: 'za-muni',
   'South Africa': 'za-muni',
-  Kenya: 'ke-county',
-  Nigeria: 'ng-state',
+  Kenya: 'ke-muni',
+  Nigeria: 'ng-prov',
   Ghana: 'gh-nat',
   Zambia: 'zm-muni',
-  DRC: 'drc-prov',
+  DRC: 'cd-prov',
   Uganda: 'ug-nat',
   Senegal: 'sn-nat',
   Morocco: 'ma-nat',
@@ -1106,6 +1597,14 @@ export const COUNTRY_JURISDICTION_LINK: Record<string, string> = {
   Angola: 'ao-nat',
   Tunisia: 'tn-nat',
   Zimbabwe: 'zw-nat',
+  India: 'in-nat',
+  Nepal: 'np-nat',
+  USA: 'us-nat',
+  GBR: 'gb-nat',
+  Brazil: 'br-nat',
+  IDN: 'id-nat',
+  ARE: 'ae-nat',
+  SAU: 'sa-nat',
   Continental: 'af-continental',
 };
 

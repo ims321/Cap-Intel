@@ -20,35 +20,35 @@ interface ExplainerStep {
 const STEPS: ExplainerStep[] = [
   {
     num: '01',
-    title: 'Anchor Fiscal & Technical Reality',
-    subtitle: 'Public Data Observatory + Projects Database',
+    title: 'Prepare & Clear the Publication Gate',
+    subtitle: 'Preparation Workspace + Public Data Observatory',
     cityAction:
-      'A city or national agency pulls audited Treasury / County / State accounts, selects an infrastructure mandate, and converts capex across local & hard lending currencies.',
+      'A national ministry, state/province, or municipality completes stage-specific tasks, uploads SHA-256 verified studies, and checks live World Bank / national fiscal accounts.',
     capitalOutcome:
-      'Commercial banks and DFIs see verified fiscal capacity, AGSA audit history, and capex execution ratios upfront—cutting early screening time.',
+      'Projects stay hidden from market until clearing the Publication Gate (>=60% readiness, 0 critical fails)—saving investors screening waste.',
     waccPct: '13.8%',
     crowdingMultiple: '1.0x',
     stack: [
       { label: 'Unblended Baseline Debt', pct: 85, tone: 'bg-slate-500' },
-      { label: 'Municipal Budget', pct: 15, tone: 'bg-slate-700' },
+      { label: 'Public Fiscal Allocation', pct: 15, tone: 'bg-slate-700' },
     ],
-    ctaLabel: 'Open Projects database',
+    ctaLabel: 'Open Preparation Workspace',
     targetRole: 'borrower',
-    targetTab: 'projects',
+    targetTab: 'preparation',
   },
   {
     num: '02',
-    title: 'Clear Borrowing & Foreign-EPC Compliance',
-    subtitle: 'Africa-Wide Statutory & Contractor Rules',
+    title: 'Clear Tier Borrowing & Foreign-EPC Compliance',
+    subtitle: '87-Country National / State / Municipal Legal Matrix',
     cityAction:
-      'Verify MFMA / PFMA / OHADA borrowing limits, National Treasury FX approvals, and foreign EPC licensing, B-BBEE / local-content, tax PE, and repatriation rules.',
+      'Verify tier-specific borrowing rules (MFMA, County ceilings, Nepal LGOA/FITTA, Indian ULB/DEA) plus foreign EPC licensing, local content, and FX repatriation.',
     capitalOutcome:
-      'International developers and lenders confirm legal enforceability before spending advisory fees on non-compliant structures.',
-    waccPct: '12.6%',
+      'Cross-border developers and lenders confirm legal enforceability before spending advisory fees on non-compliant structures.',
+    waccPct: '12.4%',
     crowdingMultiple: '1.3x',
     stack: [
       { label: 'Compliant Senior Debt', pct: 70, tone: 'bg-sky-500' },
-      { label: 'Statutory Municipal Slice', pct: 30, tone: 'bg-teal-600' },
+      { label: 'Sponsor Budget Slice', pct: 30, tone: 'bg-teal-600' },
     ],
     ctaLabel: 'Inspect Legal & Compliance',
     targetRole: 'borrower',
@@ -56,19 +56,19 @@ const STEPS: ExplainerStep[] = [
   },
   {
     num: '03',
-    title: 'Assemble Blended Capital + EPC Consortium Wrap',
-    subtitle: 'Interactive Scenarios Wizard + EPC Directory',
+    title: 'Assemble Consortium & Test Scenarios A–E',
+    subtitle: 'Consortium Builder + ECA Local-Currency Scenario E',
     cityAction:
-      'Pair preparation grants (AfDB / DBSA PPF) with long-tenor DFI tranches, Tier-1 turnkey EPC completion guarantees, and vendor/ECA financing.',
+      'Pair preparation grants with Tier-1 EPC/BOOT leads and ECA cover; test Scenario E (ECA-covered local-currency loan via domestic bank) where direct FX debt is barred.',
     capitalOutcome:
-      'Capital cost is bought down and construction overrun risk shifts onto balance-sheet-backed EPC & BOOT leads.',
+      'Legal conflicts surface automatically while construction completion risk shifts onto balance-sheet-backed EPC partners.',
     waccPct: '9.4%',
     crowdingMultiple: '1.9x',
     stack: [
       { label: 'Grant Buy-Down', pct: 22, tone: 'bg-emerald-400' },
       { label: 'Concessional DFI', pct: 38, tone: 'bg-teal-400' },
-      { label: 'EPC / ECA Wrap', pct: 22, tone: 'bg-amber-400' },
-      { label: 'Local Bank', pct: 18, tone: 'bg-sky-400' },
+      { label: 'ECA Local Bank (Scen. E)', pct: 22, tone: 'bg-amber-400' },
+      { label: 'Domestic Institutional', pct: 18, tone: 'bg-sky-400' },
     ],
     ctaLabel: 'Launch Scenarios Wizard',
     targetRole: 'borrower',
@@ -81,13 +81,13 @@ const STEPS: ExplainerStep[] = [
     cityAction:
       'Deploy TCX cross-currency swaps, GuarantCo/ATIDI partial credit guarantees, and ring-fenced tariff escrows to eliminate FX & sub-sovereign bottlenecks.',
     capitalOutcome:
-      'Domestic pension funds, global SWFs, and climate funds shift liquidity out of competing OECD/LatAm corridors into your bankable project.',
+      'Pension funds, SWFs, climate funds, and ECAs reallocate liquidity across Africa, South Asia, and emerging corridors into bankable infrastructure.',
     waccPct: '8.1%',
     crowdingMultiple: '2.5x',
     stack: [
       { label: 'Grant / PPF', pct: 18, tone: 'bg-emerald-400' },
       { label: 'DFI + Climate', pct: 32, tone: 'bg-teal-400' },
-      { label: 'Guarantee-Wrapped Pension/Bond', pct: 32, tone: 'bg-sky-400' },
+      { label: 'Guarantee-Wrapped Bond', pct: 32, tone: 'bg-sky-400' },
       { label: 'EPC / Sponsor Equity', pct: 18, tone: 'bg-amber-400' },
     ],
     ctaLabel: 'Simulate Flow Redirection',
@@ -99,15 +99,15 @@ const STEPS: ExplainerStep[] = [
     title: 'Execute Under Mutual NDA to Financial Close',
     subtitle: 'Unified 3-Party Deal Room & Common Data Room',
     cityAction:
-      'Convene the Government Borrower, Capital Providers, and Consortium EPC Lead in one permissioned workspace across NDA, Data Room, Q&A, Term Sheet, and Close.',
+      'Convene the Public Sponsor, Capital Providers, and Consortium EPC Lead in one permissioned workspace across NDA, Data Room, Q&A, Term Sheet, and Close.',
     capitalOutcome:
-      'Every executed instrument, technical deliverable, and regulatory milestone sits in an immutable audit trail ready for disbursement.',
+      'Every executed instrument, technical deliverable, and regulatory approval sits in a SHA-256 stamped audit trail ready for disbursement.',
     waccPct: '7.8%',
     crowdingMultiple: '2.8x',
     stack: [
       { label: 'Grant Closed', pct: 18, tone: 'bg-emerald-400' },
       { label: 'DFI Senior Closed', pct: 34, tone: 'bg-teal-400' },
-      { label: 'Wrapped Local Institutional', pct: 30, tone: 'bg-sky-400' },
+      { label: 'Wrapped Institutional', pct: 30, tone: 'bg-sky-400' },
       { label: 'EPC + Equity Closed', pct: 18, tone: 'bg-amber-400' },
     ],
     ctaLabel: 'Inspect Deal Rooms',
@@ -143,13 +143,13 @@ export function AnimatedExplainer({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-300">
-            How It Works For Cities &amp; Sovereigns
+            How It Works For Sovereigns, States &amp; Cities
           </p>
           <h2
             id="explainer-heading"
             className="font-display mt-1.5 text-2xl font-medium tracking-tight text-slate-100 sm:text-3xl"
           >
-            From raw municipal priority to competitive financial close
+            From project concept to bankable consortium and financial close
           </h2>
         </div>
 
@@ -196,7 +196,6 @@ export function AnimatedExplainer({
         </div>
       </div>
 
-      {/* Interactive 5-Step Selector Rail */}
       <div
         role="tablist"
         aria-label="Capital origination workflow stages"
@@ -236,7 +235,6 @@ export function AnimatedExplainer({
         })}
       </div>
 
-      {/* Animated Stage Canvas */}
       <div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-[#060d19] p-6">
         <AnimatePresence mode="wait">
           <motion.div
@@ -263,7 +261,7 @@ export function AnimatedExplainer({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-xl border border-white/8 bg-[#0b1424] p-4">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
-                    City / Sovereign Action
+                    Sponsor / Authority Action
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
                     {current.cityAction}
@@ -281,7 +279,6 @@ export function AnimatedExplainer({
               </div>
             </div>
 
-            {/* Right Column: Live Capital Stack Compression & Crowding-In Readout */}
             <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-5 lg:col-span-5">
               <div>
                 <div className="flex items-baseline justify-between gap-4 border-b border-white/8 pb-3">

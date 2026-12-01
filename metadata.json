@@ -1,6 +1,6 @@
 {
   "name": "Capital Intelligence",
-  "description": "City of Johannesburg (A World-Class African City) infrastructure capital intelligence platform connecting municipal projects, DFIs, global investors, and turnkey EPCs.",
+  "description": "Global infrastructure capital intelligence platform uniting national, provincial, and municipal borrowers across Africa, Nepal, India, and worldwide with institutional capital providers and EPC consortiums.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

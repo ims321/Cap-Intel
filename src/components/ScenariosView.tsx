@@ -10,10 +10,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { JURISDICTION_OPTIONS, SCENARIOS } from '../data/capitalData';
+import { getJurisdiction } from '../data/globalJurisdictions';
 import type { CorridorSignalsResponse } from '../data/mapExtras';
 import type { Project, TabId } from '../types/capital';
-import { getCurrencySpec, getJurisdictionCurrencyProfile } from '../utils/currencies';
-import { computeScenario, fmtM } from '../utils/finance';
+import { getCurrencySpec, getCurrencySymbol, getJurisdictionCurrencyProfile } from '../utils/currencies';
+import { computeScenarioExtended, fmtM } from '../utils/finance';
+import { scenarioFor, scenarioLegal } from '../utils/prepEngine';
 import { buildScenarioStructureDetail } from '../utils/projectBrief';
 import { evaluateWizardScenario } from '../utils/strategyEngine';
 import { EvidenceText, SectionHeader } from './SharedUI';
@@ -54,6 +56,9 @@ function resolveMarketBenchmarkKeys(jurisdictionKey: string, currency: string): 
   } else if (j.startsWith('eg-')) {
     curveIso3 = 'MAR';
     if (!currency) swapCcy = 'EGP';
+  } else if (j.startsWith('np-') || j.startsWith('in-')) {
+    curveIso3 = 'IND';
+    if (!currency) swapCcy = j.startsWith('np-') ? 'NPR' : 'INR';
   }
   return { curveIso3, swapCcy };
 }
@@ -111,7 +116,8 @@ export function ScenariosView({
     }
   };
 
-  // Benchmark A-D state
+  // Benchmark A-E state
+  const [discountRate, setDiscountRate] = useState(10);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) =>
@@ -185,12 +191,46 @@ export function ScenariosView({
     ]
   );
 
-  const rows = SCENARIOS.map((sc) => ({
-    sc,
-    base: computeScenario(sc, 0, 0),
-    stressed: computeScenario(sc, fxShockPct, rateBps),
-    detail: buildScenarioStructureDetail(sc, fxShockPct, rateBps),
-  }));
+  const benchmarkProject: Project = useMemo(() => {
+    if (activeProject) return activeProject;
+    const J = getJurisdiction(wizJurisdiction);
+    return {
+      id: 'bench',
+      name: `${J.country} Benchmark Infrastructure Asset`,
+      sponsor: J.owner,
+      sector: wizSector,
+      jurisdiction: J.label,
+      jkey: J.key,
+      deliveryModel: 'state',
+      stage: 'structuring',
+      capex: wizCapexM * 1e6,
+      currency: wizCurrency || J.ccy || 'ZAR',
+      updated: '2026-11-24',
+      readiness: 68,
+      desc: 'Analytical benchmark structure',
+      stages: [],
+      gaps: [],
+    };
+  }, [activeProject, wizJurisdiction, wizSector, wizCapexM, wizCurrency]);
+
+  const benchSym = getCurrencySymbol(benchmarkProject.currency);
+
+  const rows = SCENARIOS.map((rawSc) => {
+    const sc = scenarioFor(rawSc, benchmarkProject);
+    return {
+      sc,
+      base: computeScenarioExtended(sc, 0, 0, benchmarkProject.capex, discountRate / 100),
+      stressed: computeScenarioExtended(
+        sc,
+        fxShockPct,
+        rateBps,
+        benchmarkProject.capex,
+        discountRate / 100
+      ),
+      legalGate: scenarioLegal(sc, benchmarkProject),
+      detail: buildScenarioStructureDetail(sc, fxShockPct, rateBps),
+    };
+  });
 
   const cheapestId = rows.reduce(
     (min, r) => (r.stressed.total < min.stressed.total ? r : min),
@@ -210,7 +250,7 @@ export function ScenariosView({
     <section aria-labelledby="scenarios-heading" className="space-y-6">
       <SectionHeader
         title="Financing strategy wizard & stress scenarios"
-        hint="Step through capital mix, EPC vendor/ECA wraps, and FX/rate shocks to reach bankable conclusions — or compare benchmark Scenarios A–D"
+        hint="Step through capital mix, EPC vendor/ECA wraps, and FX/rate shocks to reach bankable conclusions — or compare Scenarios A–E with PV & statutory FX gates"
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -247,7 +287,7 @@ export function ScenariosView({
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                Benchmark A–D
+                Benchmark A–E
               </button>
             </div>
           </div>
@@ -789,33 +829,69 @@ export function ScenariosView({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Benchmark Parameters Strip */}
-          <div className="grid grid-cols-2 gap-4 rounded-xl border border-white/10 bg-[#0b1424] p-5 sm:grid-cols-4">
+          {/* Benchmark Parameters & Stress Strip */}
+          <div className="grid gap-4 rounded-xl border border-white/10 bg-[#0b1424] p-5 sm:grid-cols-2 lg:grid-cols-6">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Benchmark capex
+                Active Capex
               </div>
-              <div className="font-mono-num mt-1 text-xl font-bold text-slate-100">
-                R420.0m
+              <div className="font-mono-num mt-1 text-lg font-bold text-slate-100">
+                {benchSym}{fmtM(benchmarkProject.capex)}m ({benchmarkProject.currency})
               </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Revenue currency
-              </div>
-              <div className="font-mono-num mt-1 text-xl font-bold text-slate-100">
-                ZAR
+              <div className="truncate text-[11px] text-slate-400">
+                {benchmarkProject.name}
               </div>
             </div>
+
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Stress Applied
-              </div>
-              <div className="font-mono-num mt-1 text-xl font-bold text-teal-300">
-                +{fxShockPct}% FX · +{rateBps}bps
-              </div>
+              <label htmlFor="bench-fx" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                FX Shock (+%)
+              </label>
+              <input
+                id="bench-fx"
+                type="number"
+                min={0}
+                max={60}
+                step={5}
+                value={fxShockPct}
+                onChange={(e) => setFxShockPct(Math.max(0, Math.min(60, Number(e.target.value) || 0)))}
+                className="font-mono-num mt-1 w-full rounded-lg border border-white/15 bg-[#08111e] px-2.5 py-1.5 text-sm font-bold text-teal-300 focus:border-teal-400 focus:outline-none"
+              />
             </div>
+
             <div>
+              <label htmlFor="bench-bps" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Rate Shock (+bps)
+              </label>
+              <input
+                id="bench-bps"
+                type="number"
+                min={0}
+                max={500}
+                step={25}
+                value={rateBps}
+                onChange={(e) => setRateBps(Math.max(0, Math.min(500, Number(e.target.value) || 0)))}
+                className="font-mono-num mt-1 w-full rounded-lg border border-white/15 bg-[#08111e] px-2.5 py-1.5 text-sm font-bold text-amber-300 focus:border-teal-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="bench-dr" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Discount Rate (dr %)
+              </label>
+              <input
+                id="bench-dr"
+                type="number"
+                min={2}
+                max={25}
+                step={0.5}
+                value={discountRate}
+                onChange={(e) => setDiscountRate(Math.max(1, Math.min(30, Number(e.target.value) || 10)))}
+                className="font-mono-num mt-1 w-full rounded-lg border border-white/15 bg-[#08111e] px-2.5 py-1.5 text-sm font-bold text-slate-100 focus:border-teal-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-end lg:col-span-2 lg:justify-end">
               <button
                 type="button"
                 onClick={() =>
@@ -823,7 +899,7 @@ export function ScenariosView({
                     prev.length > 0 ? [] : SCENARIOS.map((s) => s.id)
                   )
                 }
-                className="rounded-lg border border-teal-400/35 bg-teal-400/10 px-3 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-400/20"
+                className="w-full rounded-lg border border-teal-400/35 bg-teal-400/10 px-3 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-400/20 lg:w-auto"
               >
                 {expandedIds.length > 0 ? 'Collapse all structures' : 'Expand all structures'}
               </button>
@@ -833,10 +909,10 @@ export function ScenariosView({
           {/* Visual Comparison Bar Chart */}
           <div className="rounded-xl border border-white/10 bg-[#0b1424] p-6">
             <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Stressed whole-of-life debt service comparison
+              Stressed whole-of-life debt service comparison (Scenarios A–E)
             </div>
             <div className="space-y-2.5">
-              {rows.map(({ sc, base, stressed }) => {
+              {rows.map(({ sc, base, stressed, legalGate }) => {
                 const basePct = (base.total / maxTotal) * 100;
                 const stressExtraPct = Math.max(
                   0,
@@ -846,12 +922,23 @@ export function ScenariosView({
                   <div key={sc.id} className="grid items-center gap-3 sm:grid-cols-12">
                     <div className="text-xs font-medium text-slate-300 sm:col-span-4">
                       Scenario {sc.id} · {sc.name}
+                      {!legalGate.ok && (
+                        <span className="ml-1.5 text-[10px] font-semibold text-rose-300">
+                          [FX Prohibited]
+                        </span>
+                      )}
                     </div>
                     <div className="sm:col-span-6">
                       <div className="flex h-3 overflow-hidden rounded-full bg-white/[0.06]">
                         <div
                           style={{ width: `${basePct}%` }}
-                          className={sc.id === cheapestId ? 'bg-teal-400' : 'bg-sky-400/80'}
+                          className={
+                            !legalGate.ok
+                              ? 'bg-rose-400/70'
+                              : sc.id === cheapestId
+                                ? 'bg-teal-400'
+                                : 'bg-sky-400/80'
+                          }
                         />
                         <div
                           style={{ width: `${stressExtraPct}%` }}
@@ -860,7 +947,7 @@ export function ScenariosView({
                       </div>
                     </div>
                     <div className="font-mono-num text-right text-xs font-semibold text-slate-100 sm:col-span-2">
-                      R{fmtM(stressed.total)}m
+                      {benchSym}{fmtM(stressed.total)}m
                     </div>
                   </div>
                 );
@@ -868,9 +955,9 @@ export function ScenariosView({
             </div>
           </div>
 
-          {/* 4 Expandable Scenario Cards */}
+          {/* 5 Expandable Scenario Cards (A-E) */}
           <div className="grid gap-5 lg:grid-cols-2">
-            {rows.map(({ sc, base, stressed, detail }) => {
+            {rows.map(({ sc, base, stressed, legalGate, detail }) => {
               const dA = stressed.annual - base.annual;
               const dT = stressed.total - base.total;
               const fxShare = stressed.debt ? (stressed.fxExposed / stressed.debt) * 100 : 0;
@@ -884,9 +971,11 @@ export function ScenariosView({
                   className={`cursor-pointer rounded-xl border p-6 transition-all ${
                     isExpanded ? 'lg:col-span-2' : ''
                   } ${
-                    sc.recommended
-                      ? 'border-teal-400/45 bg-[#0c192b] hover:border-teal-400/70'
-                      : 'border-white/10 bg-[#0b1424] hover:border-white/25'
+                    !legalGate.ok
+                      ? 'border-rose-400/40 bg-[#150d16] hover:border-rose-400/70'
+                      : sc.recommended
+                        ? 'border-teal-400/45 bg-[#0c192b] hover:border-teal-400/70'
+                        : 'border-white/10 bg-[#0b1424] hover:border-white/25'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -895,13 +984,20 @@ export function ScenariosView({
                       {sc.recommended && (
                         <span className="ml-2 text-teal-300">· Analytical recommendation</span>
                       )}
+                      {sc.inferred && (
+                        <span className="ml-2 text-amber-300">· Intermediated ECA-local</span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
-                      {isCheapest && (
+                      {!legalGate.ok ? (
+                        <span className="text-xs font-semibold text-rose-300">
+                          Not permitted under tier rules
+                        </span>
+                      ) : isCheapest ? (
                         <span className="text-xs font-semibold text-emerald-300">
                           Lowest total cost
                         </span>
-                      )}
+                      ) : null}
                       <button
                         type="button"
                         aria-expanded={isExpanded}
@@ -929,10 +1025,24 @@ export function ScenariosView({
                   <h3 className="mt-1.5 text-lg font-semibold text-slate-100">{sc.name}</h3>
                   <p className="mt-1 text-sm text-slate-400">{sc.desc}</p>
 
+                  {/* Statutory Compatibility Gate Banner */}
+                  <div
+                    className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+                      legalGate.ok
+                        ? 'border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-200'
+                        : 'border-rose-400/35 bg-rose-500/10 text-rose-200'
+                    }`}
+                  >
+                    <strong>Statutory Gate: </strong>
+                    {legalGate.text}
+                  </div>
+
                   <div className="mt-4">
                     <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
                       <span>Capital Stack Allocation ({detail.tranches.length} tranches)</span>
-                      <span className="font-mono-num">R420.0m Base Capex</span>
+                      <span className="font-mono-num">
+                        {benchSym}{fmtM(benchmarkProject.capex)}m Base Capex
+                      </span>
                     </div>
                     <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
                       {detail.tranches.map((tr, idx) => (
@@ -945,27 +1055,46 @@ export function ScenariosView({
                     </div>
                   </div>
 
-                  <div className={`mt-5 grid grid-cols-2 gap-4 border-y border-white/8 py-4 sm:grid-cols-3 ${isExpanded ? 'lg:grid-cols-6' : ''}`}>
+                  <div className="mt-5 grid grid-cols-2 gap-4 border-y border-white/8 py-4 sm:grid-cols-3 lg:grid-cols-6">
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        Annual service
+                        Peak annual service
                       </div>
-                      <div className={`font-mono-num mt-1 text-lg font-bold ${dA > 500 ? 'text-rose-300' : 'text-slate-100'}`}>
-                        R{fmtM(stressed.annual)}m
+                      <div className={`font-mono-num mt-1 text-base font-bold ${dA > 50e6 ? 'text-rose-300' : 'text-slate-100'}`}>
+                        {benchSym}{fmtM(stressed.annual)}m
                       </div>
                       <div className="font-mono-num text-[11px] text-slate-400">
-                        Base R{fmtM(base.annual)}m · {pct(stressed.annual, base.annual).toFixed(1)}%
+                        Base {benchSym}{fmtM(base.annual)}m · {pct(stressed.annual, base.annual).toFixed(1)}%
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        Total debt service
+                        Total cash outlay
                       </div>
-                      <div className={`font-mono-num mt-1 text-lg font-bold ${dT > 500 ? 'text-rose-300' : 'text-slate-100'}`}>
-                        R{fmtM(stressed.total)}m
+                      <div className={`font-mono-num mt-1 text-base font-bold ${dT > 100e6 ? 'text-rose-300' : 'text-slate-100'}`}>
+                        {benchSym}{fmtM(stressed.total)}m
                       </div>
                       <div className="font-mono-num text-[11px] text-slate-400">
-                        Base R{fmtM(base.total)}m · {pct(stressed.total, base.total).toFixed(1)}%
+                        Base {benchSym}{fmtM(base.total)}m · {pct(stressed.total, base.total).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        PV @ {discountRate}%
+                      </div>
+                      <div className="font-mono-num mt-1 text-base font-bold text-sky-300">
+                        {benchSym}{fmtM(stressed.pv ?? 0)}m
+                      </div>
+                      <div className="font-mono-num text-[11px] text-slate-400">
+                        Base {benchSym}{fmtM(base.pv ?? 0)}m
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Upfront fees
+                      </div>
+                      <div className="font-mono-num mt-1 text-base font-semibold text-amber-300">
+                        {benchSym}{fmtM(stressed.fees ?? 0)}m
                       </div>
                     </div>
                     <div>
@@ -973,7 +1102,7 @@ export function ScenariosView({
                         FX-exposed debt
                       </div>
                       <div className="font-mono-num mt-1 text-base font-semibold text-slate-100">
-                        R{fmtM(stressed.fxExposed)}m ({fxShare.toFixed(0)}%)
+                        {benchSym}{fmtM(stressed.fxExposed)}m ({fxShare.toFixed(0)}%)
                       </div>
                     </div>
                     <div>
@@ -981,7 +1110,7 @@ export function ScenariosView({
                         Grant element
                       </div>
                       <div className="font-mono-num mt-1 text-base font-semibold text-teal-300">
-                        R{fmtM(stressed.grant)}m
+                        {benchSym}{fmtM(stressed.grant)}m
                       </div>
                     </div>
                   </div>
@@ -1040,7 +1169,7 @@ export function ScenariosView({
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                     <div className="flex items-center gap-2">
-                      <EvidenceText level="inferred" />
+                      <EvidenceText level={sc.inferred ? 'inferred' : 'inferred'} />
                       <span>·</span>
                       <span>Est. close: {sc.time}</span>
                     </div>

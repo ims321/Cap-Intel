@@ -8,7 +8,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { JURISDICTION_OPTIONS, STAGE_LABEL } from '../data/capitalData';
+import { STAGE_LABEL } from '../data/capitalData';
+import {
+  DELIVERY_MODELS,
+  getJurisdiction,
+  isPPPModel,
+} from '../data/globalJurisdictions';
 import {
   COJ_ENTITIES,
   COJ_GDS_PILLARS,
@@ -18,6 +23,7 @@ import {
   evaluateCojGreenBondEligibility,
 } from '../data/joburgData';
 import type {
+  DeliveryModelKey,
   LineFunctionDept,
   LineFunctionTask,
   ProjectGap,
@@ -30,14 +36,18 @@ import {
   getJurisdictionCurrencyProfile,
 } from '../utils/currencies';
 import { formatBytes, hashFileOrText } from '../utils/fileHash';
+import { CountryTierPicker } from './CountryTierPicker';
 
 export interface IntakeWizardSubmitPayload {
   name: string;
+  sponsor: string;
   sector: string;
   stage: StageKey;
   capexM: number;
   currency: string;
   jurisdictionKey: string;
+  deliveryModel: DeliveryModelKey;
+  unsolicited: boolean;
   desc: string;
   cojEntity?: string;
   gdsPillar?: string;
@@ -67,10 +77,10 @@ const DATA_ROOM_FOLDERS = [
 ];
 
 const STATUTORY_PERMIT_ITEMS = [
-  { id: 'council', label: 'Mayoral / Council Resolution Tabled (MFMA s46 / s33)' },
-  { id: 'eia', label: 'Environmental Impact Assessment (EIA / BAR) Initiated' },
-  { id: 'water_nersa', label: 'Sector License (DWS WULA / NERSA Generation / Licensing)' },
-  { id: 'feasibility', label: 'National Treasury / MFMA s120 Feasibility Study' },
+  { id: 'council', label: 'Governing Body / Council / Ministry Borrowing Authority Resolution' },
+  { id: 'eia', label: 'Environmental & Social Impact Screening (EIA / IEE) Initiated' },
+  { id: 'sector_license', label: 'Sector Regulator / Offtake / Tariff Approval' },
+  { id: 'feasibility', label: 'Bankable Feasibility Study & Affordability Assessment' },
 ];
 
 export function ProjectIntakeWizardModal({
@@ -82,16 +92,19 @@ export function ProjectIntakeWizardModal({
   const [step, setStep] = useState<number>(1);
   const [error, setError] = useState<string | null>(null);
 
-  // Step 1: Mandate & Spatial Identity
+  // Step 1: Mandate, Sponsor & Jurisdiction
   const [name, setName] = useState('');
   const [selectedJurisdiction, setSelectedJurisdiction] = useState(jurisdiction);
+  const [sponsor, setSponsor] = useState('');
+  const [deliveryModel, setDeliveryModel] = useState<DeliveryModelKey>('state');
+  const [unsolicited, setUnsolicited] = useState(false);
   const [cojEntity, setCojEntity] = useState(COJ_ENTITIES[0].name);
   const [sector, setSector] = useState('Water & sanitation');
   const [gdsPillar, setGdsPillar] = useState(COJ_GDS_PILLARS[0]);
   const [wardOrNode, setWardOrNode] = useState('');
   const [desc, setDesc] = useState('');
 
-  // Step 2: Capex, Currency & MFMA Revenue Model
+  // Step 2: Capex, Currency & Delivery Mechanics
   const currencyProfile = useMemo(
     () => getJurisdictionCurrencyProfile(selectedJurisdiction),
     [selectedJurisdiction]
@@ -112,10 +125,10 @@ export function ProjectIntakeWizardModal({
     esg: true,
   });
   const [deptAssignees, setDeptAssignees] = useState<Record<LineFunctionDept, string>>({
-    engineering: 'Chief Engineer (Line Utility)',
-    finance: 'Deputy Director: Capital Finance',
-    legal: 'Senior Legal Advisor: MFMA & PPPs',
-    esg: 'E&S & Green Bond Specialist',
+    engineering: 'Chief Engineer (Technical Directorate)',
+    finance: 'Director: Capital Finance / Treasury',
+    legal: 'Senior Legal Counsel: Infrastructure & PPPs',
+    esg: 'E&S & Green Finance Specialist',
   });
 
   // Step 4: Document Upload & Common Data Room Seeding
@@ -127,10 +140,14 @@ export function ProjectIntakeWizardModal({
 
   useEffect(() => {
     if (!open) return;
+    const jSpec = getJurisdiction(jurisdiction);
     setStep(1);
     setError(null);
     setSelectedJurisdiction(jurisdiction);
     setCurrencyCode(getJurisdictionCurrencyProfile(jurisdiction).defaultLocalCode);
+    if (!sponsor) {
+      setSponsor(jSpec.owner);
+    }
   }, [open, jurisdiction]);
 
   useEffect(() => {
@@ -145,6 +162,8 @@ export function ProjectIntakeWizardModal({
   const handleJurisdictionChange = (nextKey: string) => {
     setSelectedJurisdiction(nextKey);
     setCurrencyCode(getJurisdictionCurrencyProfile(nextKey).defaultLocalCode);
+    const jSpec = getJurisdiction(nextKey);
+    setSponsor((prev) => (prev.trim() ? prev : jSpec.owner));
   };
 
   const activeCurrencySpec = getCurrencySpec(currencyCode);
@@ -198,7 +217,7 @@ export function ProjectIntakeWizardModal({
           mimeType: f.type || 'application/octet-stream',
           sha256: digest,
           uploadedAt: '2026-11-24',
-          uploadedBy: 'Borrower Executive Sponsor',
+          uploadedBy: sponsor.trim() || 'Borrower Executive Sponsor',
         });
       }
       setUploadedDocs((prev) => [...prev, ...nextDocs]);
@@ -210,13 +229,13 @@ export function ProjectIntakeWizardModal({
   const handleRegisterSampleDoc = async () => {
     const sampleName =
       uploadFolder === '01-Mandate & Legal'
-        ? 'CoJ Council s46 Authority Briefing Note.pdf'
+        ? 'Statutory Borrowing Authority & Mandate Note.pdf'
         : uploadFolder === '02-Technical & EPC'
-          ? 'Line Function Preliminary BOQ & Scoping Memo.pdf'
+          ? 'Preliminary BOQ & Technical Scoping Study.pdf'
           : uploadFolder === '03-Financial'
             ? 'Ring-Fenced Tariff & DSCR Cashflow Model.xlsx'
-            : 'ICMA Green Bond Use-of-Proceeds Screening.pdf';
-    const digest = await hashFileOrText(`${sampleName}:${name || 'coj-mandate'}:${Date.now()}`);
+            : 'ICMA Green & E&S Screening Report.pdf';
+    const digest = await hashFileOrText(`${sampleName}:${name || 'mandate'}:${Date.now()}`);
     setUploadedDocs((prev) => [
       ...prev,
       {
@@ -227,17 +246,24 @@ export function ProjectIntakeWizardModal({
         mimeType: 'application/pdf',
         sha256: digest,
         uploadedAt: '2026-11-24',
-        uploadedBy: 'Borrower Executive Sponsor',
+        uploadedBy: sponsor.trim() || 'Borrower Executive Sponsor',
       },
     ]);
   };
 
   const isSouthAfricaMetro = selectedJurisdiction === 'za-metro';
+  const jSpec = getJurisdiction(selectedJurisdiction);
 
   const validateStep = (targetStep: number): boolean => {
-    if (targetStep === 1 && !name.trim()) {
-      setError('Step 1 requires a project title before proceeding.');
-      return false;
+    if (targetStep === 1) {
+      if (!name.trim()) {
+        setError('Step 1 requires a project title before proceeding.');
+        return false;
+      }
+      if (!sponsor.trim()) {
+        setError('Step 1 requires the Sponsor / Promoter authority or agency name.');
+        return false;
+      }
     }
     if (targetStep === 2) {
       if (Number.isNaN(numericCapex) || numericCapex <= 0) {
@@ -257,10 +283,8 @@ export function ProjectIntakeWizardModal({
   const handleFinish = () => {
     if (!validateStep(1) || !validateStep(2)) return;
 
-    const baseTasks = createDefaultLineFunctionTasks(
-      isSouthAfricaMetro ? cojEntity : 'Municipal Authority',
-      stage
-    );
+    const effectiveSponsor = sponsor.trim() || (isSouthAfricaMetro ? cojEntity : jSpec.owner);
+    const baseTasks = createDefaultLineFunctionTasks(effectiveSponsor, stage);
     const activeTasks: LineFunctionTask[] = baseTasks
       .filter((t) => delegatedDepts[t.dept])
       .map((t) => ({
@@ -286,21 +310,24 @@ export function ProjectIntakeWizardModal({
         gap: 'Finalize ring-fenced cash waterfall & Second-Party Opinion',
         severity: 'medium',
         stage: STAGE_LABEL[stage],
-        remedy: 'Lock DFI/Green Bond tranche mix in Scenarios Wizard',
+        remedy: 'Lock DFI/ECA/Green Bond tranche mix in Scenarios Wizard',
         status: 'Open',
       });
     }
 
     onCreate({
       name: name.trim(),
+      sponsor: effectiveSponsor,
       sector,
       stage,
       capexM: numericCapex,
       currency: currencyCode,
       jurisdictionKey: selectedJurisdiction,
+      deliveryModel,
+      unsolicited: isPPPModel(deliveryModel) ? unsolicited : false,
       desc:
         desc.trim() ||
-        `${isSouthAfricaMetro ? `${cojEntity} mandate under ${gdsPillar}. ` : ''}Executive borrower project registered via 4-step intake wizard.`,
+        `Sponsored by ${effectiveSponsor} (${jSpec.label}) under ${DELIVERY_MODELS[deliveryModel].label}.`,
       cojEntity: isSouthAfricaMetro ? cojEntity : undefined,
       gdsPillar: isSouthAfricaMetro ? gdsPillar : undefined,
       mfmaClassification: isSouthAfricaMetro ? mfmaClassification : undefined,
@@ -336,17 +363,16 @@ export function ProjectIntakeWizardModal({
         className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-amber-400/25 bg-[#0b1424] p-5 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              Borrower-Only Project Origination · Step {step} of 4
+              Borrower Project Origination · Step {step} of 4
             </div>
             <h3 className="font-display mt-1 text-xl font-medium text-slate-50">
               Project Intake, Line-Function Delegation &amp; Data Room Wizard
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Structure project metadata, assign technical/finance line functionaries, and upload SHA-256 hashed files directly into your Deal Room.
+              Register Sponsor / Promoter, Country × Tier jurisdiction, delivery model, and SHA-256 verified files directly into your Preparation &amp; Workspace pipeline.
             </p>
           </div>
           <button
@@ -359,11 +385,10 @@ export function ProjectIntakeWizardModal({
           </button>
         </div>
 
-        {/* 4-Step Progress Bar */}
         <div className="mt-4 grid grid-cols-4 gap-2">
           {[
-            { num: 1, label: '01 · Identity & CoJ MOE' },
-            { num: 2, label: '02 · Capex & MFMA' },
+            { num: 1, label: '01 · Identity & Sponsor' },
+            { num: 2, label: '02 · Capex & Model' },
             { num: 3, label: '03 · Line Delegation' },
             { num: 4, label: '04 · File Upload' },
           ].map((item) => {
@@ -402,46 +427,51 @@ export function ProjectIntakeWizardModal({
           </div>
         )}
 
-        {/* STEP 1 */}
         {step === 1 && (
           <div className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="wiz-name"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-300"
-              >
-                Project / Mandate Title *
-              </label>
-              <input
-                id="wiz-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. City Power Soweto Microgrid & BESS Phase 2"
-                className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="wiz-name"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                >
+                  Project / Mandate Title *
+                </label>
+                <input
+                  id="wiz-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Kathmandu Bulk Water Tunnel Phase II or Nairobi BRT"
+                  className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="wiz-sponsor"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                >
+                  Sponsor / Promoter Authority *
+                </label>
+                <input
+                  id="wiz-sponsor"
+                  type="text"
+                  value={sponsor}
+                  onChange={(e) => setSponsor(e.target.value)}
+                  placeholder="e.g. Investment Board Nepal / County Executive / City"
+                  className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="wiz-jur"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400"
-                >
-                  Jurisdiction
-                </label>
-                <select
-                  id="wiz-jur"
+                <CountryTierPicker
+                  label="Country & Government Tier *"
                   value={selectedJurisdiction}
-                  onChange={(e) => handleJurisdictionChange(e.target.value)}
-                  className="w-full rounded-lg border border-white/12 bg-[#08111e] px-3 py-2 text-sm text-slate-100 focus:border-teal-400/60 focus:outline-none"
-                >
-                  {JURISDICTION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleJurisdictionChange}
+                />
               </div>
 
               <div>
@@ -466,6 +496,47 @@ export function ProjectIntakeWizardModal({
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="wiz-delivery"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400"
+                >
+                  Delivery / Procurement Model
+                </label>
+                <select
+                  id="wiz-delivery"
+                  value={deliveryModel}
+                  onChange={(e) => setDeliveryModel(e.target.value as DeliveryModelKey)}
+                  className="w-full rounded-lg border border-white/12 bg-[#08111e] px-3 py-2 text-xs text-slate-100 focus:border-teal-400/60 focus:outline-none"
+                >
+                  {(Object.keys(DELIVERY_MODELS) as DeliveryModelKey[]).map((key) => (
+                    <option key={key} value={key}>
+                      {DELIVERY_MODELS[key].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-end pb-1">
+                {isPPPModel(deliveryModel) ? (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/8 px-3 py-2 text-xs text-amber-200">
+                    <input
+                      type="checkbox"
+                      checked={unsolicited}
+                      onChange={(e) => setUnsolicited(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-amber-400"
+                    />
+                    <span>Flag as Unsolicited PPP Proposal (triggers competitive challenge rule check)</span>
+                  </label>
+                ) : (
+                  <p className="text-[11px] text-slate-400">
+                    Statutory baseline: {jSpec.ppp.law}
+                  </p>
+                )}
+              </div>
+            </div>
+
             {isSouthAfricaMetro && (
               <div className="grid gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.05] p-3.5 sm:grid-cols-2">
                 <div>
@@ -473,7 +544,7 @@ export function ProjectIntakeWizardModal({
                     htmlFor="wiz-coj-entity"
                     className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-amber-300"
                   >
-                    City of Johannesburg MOE / Department
+                    SA Metro Entity / Utility (Optional)
                   </label>
                   <select
                     id="wiz-coj-entity"
@@ -499,7 +570,7 @@ export function ProjectIntakeWizardModal({
                     htmlFor="wiz-gds"
                     className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-amber-300"
                   >
-                    Joburg 2040 GDS Alignment
+                    Strategic Metro Alignment
                   </label>
                   <select
                     id="wiz-gds"
@@ -523,14 +594,14 @@ export function ProjectIntakeWizardModal({
                   htmlFor="wiz-ward"
                   className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400"
                 >
-                  Spatial Node / Region / Ward (Optional)
+                  Sub-Region / Municipality / Corridor (Optional)
                 </label>
                 <input
                   id="wiz-ward"
                   type="text"
                   value={wardOrNode}
                   onChange={(e) => setWardOrNode(e.target.value)}
-                  placeholder="e.g. Region D · Soweto / Region F Inner City"
+                  placeholder="e.g. Lalitpur Palika / Northern Belt / Port Zone"
                   className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
                 />
               </div>
@@ -546,7 +617,7 @@ export function ProjectIntakeWizardModal({
                   type="text"
                   value={desc}
                   onChange={(e) => setDesc(e.target.value)}
-                  placeholder="Problem statement, beneficiaries & catalytic asset outcome"
+                  placeholder="Problem statement, beneficiaries & asset outcome"
                   className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
                 />
               </div>
@@ -554,7 +625,6 @@ export function ProjectIntakeWizardModal({
           </div>
         )}
 
-        {/* STEP 2 */}
         {step === 2 && (
           <div className="mt-5 space-y-4">
             <div className="rounded-xl border border-white/10 bg-[#08111e] p-4 space-y-3">
@@ -598,7 +668,7 @@ export function ProjectIntakeWizardModal({
                   step="any"
                   value={capex}
                   onChange={(e) => setCapex(e.target.value)}
-                  placeholder={`e.g. 680 (${activeCurrencySpec.code}m)`}
+                  placeholder={`e.g. 180 (${activeCurrencySpec.code}m)`}
                   className="font-mono-num w-full rounded-lg border border-white/15 bg-white/[0.04] py-2.5 pl-14 pr-28 text-sm font-semibold text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
                 />
                 <span className="font-mono-num pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
@@ -656,7 +726,7 @@ export function ProjectIntakeWizardModal({
                   htmlFor="wiz-mfma"
                   className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400"
                 >
-                  Statutory Authority Route
+                  Statutory Authority Classification
                 </label>
                 <select
                   id="wiz-mfma"
@@ -673,7 +743,6 @@ export function ProjectIntakeWizardModal({
               </div>
             </div>
 
-            {/* CoJ Green Bond Assessment */}
             <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/[0.05] p-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -696,7 +765,6 @@ export function ProjectIntakeWizardModal({
           </div>
         )}
 
-        {/* STEP 3 */}
         {step === 3 && (
           <div className="mt-5 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -722,7 +790,7 @@ export function ProjectIntakeWizardModal({
 
               <div className="rounded-xl border border-teal-400/25 bg-teal-400/[0.06] px-4 py-2.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
-                  Live Projected Readiness Score
+                  Projected Readiness Seed Score
                 </div>
                 <div className="font-mono-num mt-0.5 text-2xl font-bold text-slate-50">
                   {computedReadiness}/100
@@ -767,16 +835,16 @@ export function ProjectIntakeWizardModal({
                 <span>Executive-to-Line-Function Delegation Setup</span>
               </div>
               <p className="mt-1 text-xs text-slate-400">
-                Executives initiate the strategic mandate; line functionaries populate engineering capacities, MTREF votes, and environmental permits in the Workspace collaboration desk.
+                Executives initiate the strategic mandate; line functionaries populate engineering capacities, budget votes, and environmental permits in the Workspace collaboration desk.
               </p>
 
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                 {(
                   [
                     { dept: 'engineering', label: 'Engineering & BOQ Desk' },
-                    { dept: 'finance', label: 'MOE Finance & Group Treasury' },
-                    { dept: 'legal', label: 'Group Legal & MFMA Compliance' },
-                    { dept: 'esg', label: 'E&S / WULA & Green Bond Desk' },
+                    { dept: 'finance', label: 'Finance & Treasury Desk' },
+                    { dept: 'legal', label: 'Legal & Statutory Compliance' },
+                    { dept: 'esg', label: 'E&S & Green Bond Desk' },
                   ] as const
                 ).map((d) => (
                   <div
@@ -816,7 +884,6 @@ export function ProjectIntakeWizardModal({
           </div>
         )}
 
-        {/* STEP 4 */}
         {step === 4 && (
           <div className="mt-5 space-y-4">
             <div className="rounded-xl border border-dashed border-teal-400/40 bg-[#08111e] p-5">
@@ -869,7 +936,7 @@ export function ProjectIntakeWizardModal({
                 </button>
               </div>
               <p className="mt-2 text-[11px] text-slate-400">
-                Every uploaded document receives a local WebCrypto SHA-256 integrity hash and seeds the Common Data Room automatically.
+                Every uploaded document receives a local WebCrypto SHA-256 integrity hash and seeds both the Preparation Register and Common Data Room.
               </p>
             </div>
 
@@ -926,15 +993,15 @@ export function ProjectIntakeWizardModal({
                   </strong>
                 </div>
                 <div>
-                  MOE / Sponsor:{' '}
+                  Sponsor / Promoter:{' '}
                   <strong className="text-amber-200">
-                    {isSouthAfricaMetro ? cojEntity : currencyProfile.countryName}
+                    {sponsor || jSpec.owner}
                   </strong>
                 </div>
                 <div>
-                  Projected Readiness:{' '}
-                  <strong className="font-mono-num text-emerald-300">
-                    {computedReadiness}/100
+                  Jurisdiction &amp; Model:{' '}
+                  <strong className="text-slate-100">
+                    {jSpec.label} · {DELIVERY_MODELS[deliveryModel].label}
                   </strong>
                 </div>
               </div>
@@ -954,11 +1021,10 @@ export function ProjectIntakeWizardModal({
           </div>
         )}
 
-        {/* Footer Controls */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-            <span>Borrower-only intake · Audit &amp; line-function tasks persisted</span>
+            <span>Starts In Preparation · Clear Publication Gate before going live</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -998,7 +1064,7 @@ export function ProjectIntakeWizardModal({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300"
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Submit Project to Workspace
+                Submit to Preparation &amp; Workspace
               </button>
             )}
           </div>

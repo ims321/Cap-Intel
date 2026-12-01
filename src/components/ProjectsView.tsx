@@ -1,24 +1,36 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   Building2,
   Check,
+  ClipboardCheck,
   Database,
   Download,
   Globe2,
   Landmark,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { STAGE_LABEL } from '../data/capitalData';
 import { OFFICIAL_PIPELINE_SOURCES } from '../data/continentalProjects';
+import {
+  DELIVERY_MODELS,
+  getJurisdiction,
+  isPPPModel,
+} from '../data/globalJurisdictions';
 import type {
   CapitalProvider,
   EpcContractor,
+  OfficialPipelineSource,
+  PrepState,
   Project,
   Role,
   TabId,
 } from '../types/capital';
+import type { LiveProjectsFeedResponse, WorldBankLiveProject } from '../types/publicData';
 import { getCurrencySymbol } from '../utils/currencies';
 import { fmtM } from '../utils/finance';
+import { buildPrepState, canPublishProject, computeReadiness } from '../utils/prepEngine';
 import {
   matchesJurisdictionScope,
   resolveJurisdictionScope,
@@ -28,6 +40,7 @@ import { ReadinessMeter, SectionHeader } from './SharedUI';
 
 interface ProjectsViewProps {
   projects: Record<string, Project>;
+  prepStates?: Record<string, PrepState>;
   workspaceProjectIds: string[];
   activeProjectId: string;
   role: Role;
@@ -36,19 +49,16 @@ interface ProjectsViewProps {
   epcContractors: EpcContractor[];
   onOpenBrief: (id: string) => void;
   onAddToWorkspace: (id: string, openImmediately?: boolean) => void;
+  onOpenPreparation?: (id: string) => void;
   onViewMatches: (id: string) => void;
   onOpenEngageProject: (id: string, name: string) => void;
   onExploreProviderKeyword: (keyword: string) => void;
   onOpenNewProject: () => void;
+  onOriginateLiveProject?: (wb: WorldBankLiveProject) => void;
   onNavigate?: (tab: TabId) => void;
 }
 
-type OriginFilter =
-  | 'all'
-  | 'local'
-  | 'AU Agenda 2063 / PIDA'
-  | 'Multilateral / DFI'
-  | 'National Official Agency';
+type OriginFilter = 'all' | 'local' | OfficialPipelineSource;
 
 const RECS = [
   'all',
@@ -59,10 +69,31 @@ const RECS = [
   'ECCAS',
   'North Africa',
   'Continental',
+  'South Asia',
+  'Global',
+];
+
+const LIVE_COUNTRY_OPTIONS = [
+  { code: 'ALL', label: 'Africa, South Asia & Global (Multi-country)' },
+  { code: 'ZAF', label: 'South Africa' },
+  { code: 'KEN', label: 'Kenya' },
+  { code: 'NGA', label: 'Nigeria' },
+  { code: 'NPL', label: 'Nepal' },
+  { code: 'IND', label: 'India' },
+  { code: 'MAR', label: 'Morocco' },
+  { code: 'EGY', label: 'Egypt' },
+  { code: 'GHA', label: 'Ghana' },
+  { code: 'ZMB', label: 'Zambia' },
+  { code: 'SEN', label: 'Senegal' },
+  { code: 'COD', label: 'DRC' },
+  { code: 'UGA', label: 'Uganda' },
+  { code: 'BRA', label: 'Brazil' },
+  { code: 'IDN', label: 'Indonesia' },
 ];
 
 export function ProjectsView({
   projects,
+  prepStates = {},
   workspaceProjectIds,
   activeProjectId,
   role,
@@ -71,10 +102,12 @@ export function ProjectsView({
   epcContractors,
   onOpenBrief,
   onAddToWorkspace,
+  onOpenPreparation,
   onViewMatches,
   onOpenEngageProject,
   onExploreProviderKeyword,
   onOpenNewProject,
+  onOriginateLiveProject,
   onNavigate,
 }: ProjectsViewProps) {
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
@@ -85,9 +118,36 @@ export function ProjectsView({
   const [fitLens, setFitLens] = useState<Role>(role);
   const [scopeToJurisdiction, setScopeToJurisdiction] = useState(false);
 
+  // Live registries drawer state
+  const [showLiveRegistries, setShowLiveRegistries] = useState(true);
+  const [liveCountry, setLiveCountry] = useState('ALL');
+  const [liveData, setLiveData] = useState<LiveProjectsFeedResponse | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
   useEffect(() => {
     setFitLens(role);
   }, [role]);
+
+  const fetchLiveFeed = async (countryCode: string) => {
+    setLiveLoading(true);
+    setLiveError(null);
+    try {
+      const qs = countryCode !== 'ALL' ? `?country=${encodeURIComponent(countryCode)}` : '';
+      const res = await fetch(`/api/live-projects${qs}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: LiveProjectsFeedResponse = await res.json();
+      setLiveData(json);
+    } catch {
+      setLiveError('Live registry endpoints unreachable from current runtime.');
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchLiveFeed(liveCountry);
+  }, [liveCountry]);
 
   const scopeInfo = useMemo(
     () => resolveJurisdictionScope(jurisdiction),
@@ -111,7 +171,7 @@ export function ProjectsView({
       const stageMatch = stage === 'all' || p.stage === stage;
       const geoMatch =
         !scopeToJurisdiction || matchesJurisdictionScope(p, jurisdiction);
-      const hay = `${p.name} ${p.jurisdiction} ${p.sector} ${p.authorityName || ''} ${p.desc} ${p.agendaAlignment || ''}`.toLowerCase();
+      const hay = `${p.name} ${p.sponsor || ''} ${p.jurisdiction} ${p.sector} ${p.authorityName || ''} ${p.desc} ${p.agendaAlignment || ''}`.toLowerCase();
       return (
         originMatch &&
         recMatch &&
@@ -136,13 +196,10 @@ export function ProjectsView({
     () => ({
       all: allProjects.length,
       local: allProjects.filter((p) => !p.sourceCategory).length,
-      au: allProjects.filter((p) => p.sourceCategory === 'AU Agenda 2063 / PIDA')
-        .length,
-      dfi: allProjects.filter((p) => p.sourceCategory === 'Multilateral / DFI')
-        .length,
-      nat: allProjects.filter(
-        (p) => p.sourceCategory === 'National Official Agency'
-      ).length,
+      au: allProjects.filter((p) => p.sourceCategory === 'AU Agenda 2063 / PIDA').length,
+      dfi: allProjects.filter((p) => p.sourceCategory === 'Multilateral / DFI').length,
+      nat: allProjects.filter((p) => p.sourceCategory === 'National Official Agency').length,
+      southAsia: allProjects.filter((p) => p.sourceCategory === 'Global / Nepal & South Asia').length,
     }),
     [allProjects]
   );
@@ -151,15 +208,18 @@ export function ProjectsView({
     const headers = [
       'id',
       'name',
+      'sponsor',
       'sourceCategory',
       'authorityName',
       'jurisdiction',
+      'deliveryModel',
       'rec',
       'sector',
       'stage',
       'capex',
       'currency',
       'readiness',
+      'published',
       'updated',
     ];
     const escapeCell = (v: unknown) => {
@@ -170,24 +230,29 @@ export function ProjectsView({
     };
     const rows = [
       headers.join(','),
-      ...filtered.map((p) =>
-        [
+      ...filtered.map((p) => {
+        const ps = prepStates[p.id] || buildPrepState(p);
+        const r = computeReadiness(p, ps);
+        return [
           p.id,
           p.name,
-          p.sourceCategory || 'Municipal / Custom',
+          p.sponsor,
+          p.sourceCategory || 'Public / Sub-Sovereign',
           p.authorityName || '',
           p.jurisdiction,
+          p.deliveryModel || '',
           p.rec || '',
           p.sector,
           p.stage,
           p.capex,
           p.currency,
-          p.readiness,
+          r,
+          p.published ? 'Published' : 'In preparation',
           p.updated,
         ]
           .map(escapeCell)
-          .join(',')
-      ),
+          .join(',');
+      }),
     ];
     const blob = new Blob([rows.join('\n')], {
       type: 'text/csv;charset=utf-8;',
@@ -204,7 +269,7 @@ export function ProjectsView({
     <section aria-labelledby="projects-heading" className="space-y-6">
       <SectionHeader
         title="Projects database"
-        hint="Unified repository of municipal, national agency, AU Agenda 2063 / PIDA, and multilateral DFI projects with role-specific fit scoring across Borrowers, Capital Providers, and Developer / EPCs"
+        hint="Unified global repository: public mandates, AU Agenda 2063 / PIDA, AfDB, IDC, AFC, Nepal IBN/NEA, Indian ULBs, and live World Bank operations — each showing its Sponsor / Promoter and Gate status"
         action={
           <div className="flex flex-wrap gap-2">
             <button
@@ -229,12 +294,12 @@ export function ProjectsView({
         }
       />
 
-      {/* Origin Summary Tiles (Includes folded AU & DFI sources) */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Origin Summary Tiles */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <button
           type="button"
           onClick={() => setOriginFilter('all')}
-          className={`rounded-xl border p-4 text-left transition-colors ${
+          className={`rounded-xl border p-3.5 text-left transition-colors ${
             originFilter === 'all'
               ? 'border-teal-400 bg-teal-400/12'
               : 'border-white/10 bg-[#0b1424] hover:border-white/20'
@@ -245,14 +310,14 @@ export function ProjectsView({
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-slate-300">
             <Database className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
-            <span>All database records</span>
+            <span>All records</span>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setOriginFilter('local')}
-          className={`rounded-xl border p-4 text-left transition-colors ${
+          className={`rounded-xl border p-3.5 text-left transition-colors ${
             originFilter === 'local'
               ? 'border-teal-400 bg-teal-400/12'
               : 'border-white/10 bg-[#0b1424] hover:border-white/20'
@@ -263,7 +328,7 @@ export function ProjectsView({
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-slate-300">
             <Building2 className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
-            <span>Municipal / Custom</span>
+            <span>Public / Sub-national</span>
           </div>
         </button>
 
@@ -273,14 +338,16 @@ export function ProjectsView({
               ? counts.au
               : src === 'Multilateral / DFI'
                 ? counts.dfi
-                : counts.nat;
+                : src === 'National Official Agency'
+                  ? counts.nat
+                  : counts.southAsia;
           const active = originFilter === src;
           return (
             <button
               key={src}
               type="button"
               onClick={() => setOriginFilter(src)}
-              className={`rounded-xl border p-4 text-left transition-colors ${
+              className={`rounded-xl border p-3.5 text-left transition-colors ${
                 active
                   ? 'border-teal-400 bg-teal-400/12'
                   : 'border-white/10 bg-[#0b1424] hover:border-white/20'
@@ -292,16 +359,163 @@ export function ProjectsView({
               <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-slate-300">
                 {src === 'AU Agenda 2063 / PIDA' ? (
                   <Landmark className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-                ) : src === 'Multilateral / DFI' ? (
-                  <Globe2 className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
                 ) : (
-                  <Building2 className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+                  <Globe2 className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
                 )}
                 <span className="truncate">{src}</span>
               </div>
             </button>
           );
         })}
+      </div>
+
+      {/* Live External Registries (World Bank Operations v2 + IATI / AfDB Datastore probe) */}
+      <div className="rounded-xl border border-white/10 bg-[#081221] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-teal-300">
+              Live External Registries · World Bank v2 &amp; IATI / AfDB Probe
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Live upstream API queries with honest connection status (no simulated fallback rows). Click Originate to move any live mandate into your Workspace.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter live registry by country"
+              value={liveCountry}
+              onChange={(e) => setLiveCountry(e.target.value)}
+              className="rounded-lg border border-white/15 bg-[#0b1424] px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+            >
+              {LIVE_COUNTRY_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void fetchLiveFeed(liveCountry)}
+              disabled={liveLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${liveLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Refresh Live
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLiveRegistries((s) => !s)}
+              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/5 whitespace-nowrap shrink-0"
+            >
+              {showLiveRegistries ? 'Hide feed' : 'Show feed'}
+            </button>
+          </div>
+        </div>
+
+        {liveData?.feeds && (
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {liveData.feeds.map((feed) => (
+              <div
+                key={feed.id}
+                className="flex items-start justify-between gap-3 rounded-lg border border-white/10 bg-[#0b1424] px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        feed.status === 'live' ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
+                    />
+                    <strong className="truncate text-slate-100">{feed.label}</strong>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">{feed.note}</p>
+                </div>
+                <span
+                  className={`font-mono-num shrink-0 font-semibold ${
+                    feed.status === 'live' ? 'text-emerald-300' : 'text-amber-300'
+                  }`}
+                >
+                  {feed.status === 'live' ? `Live (${feed.recordCount})` : 'Unavailable'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {liveError && (
+          <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3.5 py-2 text-xs text-amber-200">
+            {liveError}
+          </div>
+        )}
+
+        {showLiveRegistries && liveData && liveData.projects.length > 0 && (
+          <div className="overflow-x-auto rounded-lg border border-white/10 bg-[#0b1424]">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="px-3.5 py-2.5">Project &amp; Registry ID</th>
+                  <th className="px-3.5 py-2.5">Sponsor / Promoter</th>
+                  <th className="px-3.5 py-2.5">Country · Sector</th>
+                  <th className="px-3.5 py-2.5 text-right">Commitment</th>
+                  <th className="px-3.5 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/8">
+                {liveData.projects.slice(0, 12).map((wb) => (
+                  <tr key={wb.id} className="hover:bg-white/[0.02]">
+                    <td className="px-3.5 py-2.5">
+                      <div className="font-semibold text-slate-100">{wb.name}</div>
+                      <div className="font-mono-num mt-0.5 text-[11px] text-slate-400">
+                        {wb.id} · {wb.status} · {wb.sourceSystem || 'World Bank Operations API'}
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-slate-200">
+                      <div className="font-medium">{wb.sponsor || wb.borrower}</div>
+                      {wb.implementingAgency && wb.implementingAgency !== wb.sponsor && (
+                        <div className="text-[11px] text-slate-400">
+                          Implementing: {wb.implementingAgency}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-slate-300">
+                      <div>{wb.countryName}</div>
+                      <div className="text-[11px] text-slate-400">{wb.sectorName}</div>
+                    </td>
+                    <td className="font-mono-num px-3.5 py-2.5 text-right font-semibold text-teal-300 whitespace-nowrap">
+                      {wb.totalCommitmentUsd > 0
+                        ? `$${(wb.totalCommitmentUsd / 1e6).toFixed(1)}m`
+                        : 'Undisclosed'}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {wb.projectUrl && (
+                          <a
+                            href={wb.projectUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open official page for ${wb.name}`}
+                            className="rounded border border-white/15 p-1 text-slate-300 hover:bg-white/10"
+                          >
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                        {onOriginateLiveProject && (
+                          <button
+                            type="button"
+                            onClick={() => onOriginateLiveProject(wb)}
+                            className="rounded bg-teal-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-300"
+                          >
+                            Originate
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Role Fit Lens + Jurisdiction Scope + Multi-Filter Bar */}
@@ -361,19 +575,19 @@ export function ProjectsView({
             aria-label="Search projects database"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search project, country, agency, corridor..."
+            placeholder="Search project, sponsor, country, agency..."
             className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
           />
 
           <select
-            aria-label="Filter by Regional Economic Community"
+            aria-label="Filter by region"
             value={rec}
             onChange={(e) => setRec(e.target.value)}
             className="w-full rounded-lg border border-white/10 bg-[#08111e] px-3 py-2 text-xs text-slate-100 focus:border-teal-400/50 focus:outline-none"
           >
             {RECS.map((r) => (
               <option key={r} value={r}>
-                {r === 'all' ? 'All African regions / RECs' : r}
+                {r === 'all' ? 'All regions / RECs / South Asia' : r}
               </option>
             ))}
           </select>
@@ -386,9 +600,10 @@ export function ProjectsView({
           >
             <option value="all">All infrastructure sectors</option>
             <option value="Water">Water &amp; sanitation</option>
-            <option value="Renewable energy">Renewable energy</option>
-            <option value="Transport">Transport / logistics</option>
+            <option value="Renewable energy">Renewable energy / hydro</option>
+            <option value="Transport">Transport / rail / logistics</option>
             <option value="Climate">Climate adaptation</option>
+            <option value="Urban">Urban / municipal</option>
           </select>
 
           <select
@@ -409,20 +624,31 @@ export function ProjectsView({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
         <span className="font-mono-num">
-          Showing {filtered.length} of {allProjects.length} projects
+          Showing {filtered.length} of {allProjects.length} curated mandates
           {scopeToJurisdiction && !scopeInfo.isContinental
             ? ` · scoped strictly to ${scopeInfo.countryName}`
             : ''}
         </span>
-        {onNavigate && (
-          <button
-            type="button"
-            onClick={() => onNavigate('workspace')}
-            className="font-semibold text-teal-300 hover:text-teal-200"
-          >
-            Open Active Workspace ({workspaceProjectIds.length}) →
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-4">
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('preparation')}
+              className="font-semibold text-amber-300 hover:text-amber-200"
+            >
+              Open Preparation &amp; Gate →
+            </button>
+          )}
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('workspace')}
+              className="font-semibold text-teal-300 hover:text-teal-200"
+            >
+              Open Active Workspace ({workspaceProjectIds.length}) →
+            </button>
+          )}
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -431,7 +657,7 @@ export function ProjectsView({
             No projects match your current filters
           </h3>
           <p className="mt-1 text-sm text-slate-400">
-            Reset filters or disable strict jurisdiction scoping to see continental opportunities.
+            Reset filters or disable strict jurisdiction scoping to see global opportunities.
           </p>
           <button
             type="button"
@@ -453,6 +679,14 @@ export function ProjectsView({
           {filtered.map((p) => {
             const inWorkspace = workspaceProjectIds.includes(p.id);
             const isCurrent = p.id === activeProjectId && inWorkspace;
+            const prep = prepStates[p.id] || buildPrepState(p);
+            const liveReadiness = computeReadiness(p, prep);
+            const gate = canPublishProject(p, prep);
+            const jSpec = getJurisdiction(p.jkey);
+            const deliveryLabel = p.deliveryModel
+              ? DELIVERY_MODELS[p.deliveryModel]?.label
+              : undefined;
+
             const roleFit = scoreRoleProjectFit(
               p,
               fitLens,
@@ -472,11 +706,17 @@ export function ProjectsView({
               >
                 <div>
                   <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        <span>{p.jurisdiction}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                        <span>{p.jurisdiction || jSpec.label}</span>
                         <span aria-hidden="true">·</span>
                         <span>{p.sector}</span>
+                        {deliveryLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-slate-300">{deliveryLabel}</span>
+                          </>
+                        )}
                         {p.sourceCategory && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -487,6 +727,7 @@ export function ProjectsView({
                           </>
                         )}
                       </div>
+
                       <h3 className="mt-1.5 text-lg font-semibold text-slate-100">
                         <button
                           type="button"
@@ -496,25 +737,52 @@ export function ProjectsView({
                           {p.name}
                         </button>
                       </h3>
-                      {(p.authorityName || p.cojEntity) && (
-                        <p className="mt-0.5 text-xs text-slate-400">
-                          {p.cojEntity ? (
-                            <span className="font-semibold text-amber-300">
-                              CoJ Entity: {p.cojEntity}
-                              {p.mfmaClassification ? ` · ${p.mfmaClassification.split('·')[0].trim()}` : ''}
-                            </span>
-                          ) : (
-                            <span>Authority: {p.authorityName}</span>
+
+                      <div className="mt-1 space-y-0.5 text-xs">
+                        <div className="text-slate-200">
+                          <span className="font-semibold text-teal-300">
+                            Sponsor / Promoter:
+                          </span>{' '}
+                          <span>{p.sponsor || p.authorityName || jSpec.owner}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400">
+                          <span
+                            className={`font-semibold ${
+                              p.published
+                                ? 'text-emerald-300'
+                                : gate.ok
+                                  ? 'text-teal-300'
+                                  : 'text-amber-300'
+                            }`}
+                          >
+                            {p.published
+                              ? 'Published to Market'
+                              : gate.ok
+                                ? 'Gate Ready (Not published)'
+                                : 'In Preparation'}
+                          </span>
+                          {isPPPModel(p.deliveryModel) && p.unsolicited && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-semibold text-amber-300">
+                                Unsolicited PPP
+                              </span>
+                            </>
                           )}
-                        </p>
-                      )}
+                          {p.authorityName && p.authorityName !== p.sponsor && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Registry: {p.authorityName}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <ReadinessMeter score={p.readiness} />
+                    <ReadinessMeter score={liveReadiness} />
                   </div>
 
                   <p className="mt-3 text-sm leading-relaxed text-slate-300">{p.desc}</p>
 
-                  {/* Role-Specific Fit Readout */}
                   <div className="mt-4 rounded-lg border border-white/8 bg-[#08111e] p-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-teal-300">
@@ -604,6 +872,17 @@ export function ProjectsView({
                   >
                     Executive Brief
                   </button>
+
+                  {onOpenPreparation && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPreparation(p.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/12 px-3 py-2 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-400/20 whitespace-nowrap shrink-0"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Preparation
+                    </button>
+                  )}
 
                   {inWorkspace ? (
                     <button

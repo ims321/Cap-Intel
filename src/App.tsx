@@ -9,9 +9,12 @@ import {
   INITIAL_PROJECTS,
   JURISDICTION_OPTIONS,
 } from './data/capitalData';
+import { COUNTRIES_LIST, getJurisdiction } from './data/globalJurisdictions';
 import { EPC_CONTRACTORS } from './data/epcData';
 import type {
   CapitalProvider,
+  ConsortiumState,
+  DeveloperProfile,
   Engagement,
   EngagementStatus,
   EpcContractor,
@@ -19,17 +22,24 @@ import type {
   GapStatus,
   LineFunctionDept,
   LineFunctionTask,
+  PrepState,
   Project,
   ProviderMandate,
   Role,
   TabId,
   UploadedProjectDoc,
 } from './types/capital';
+import {
+  buildPrepState,
+  canPublishProject,
+  computeReadiness,
+} from './utils/prepEngine';
 import { getTabsForRole, TopNav } from './components/TopNav';
 import { LandingView } from './components/LandingView';
 import { CojHubView } from './components/CojHubView';
 import { ProjectsView } from './components/ProjectsView';
 import { WorkspaceView } from './components/WorkspaceView';
+import { PreparationView } from './components/PreparationView';
 import { LegalView } from './components/LegalView';
 import { ScenariosView } from './components/ScenariosView';
 import { MatchesView } from './components/MatchesView';
@@ -40,6 +50,7 @@ import { CapitalExplorerView } from './components/CapitalExplorerView';
 import { FlowsView } from './components/FlowsView';
 import { FlowsMapView } from './components/FlowsMapView';
 import {
+  DeveloperSelfProfileView,
   MandateView,
   OpportunitiesView,
   PipelineView,
@@ -49,7 +60,7 @@ import {
   PublicDataView,
   type OriginatePublicProjectPayload,
 } from './components/PublicDataView';
-import type { PublicDataAiSummary } from './types/publicData';
+import type { PublicDataAiSummary, WorldBankLiveProject } from './types/publicData';
 import type { PooledSpvResult } from './utils/strategyEngine';
 import {
   AddProviderModal,
@@ -66,6 +77,78 @@ import { ToastBanner } from './components/SharedUI';
 
 const INITIAL_CAPITAL_IDS = new Set(INITIAL_CAPITAL.map((c) => c.id));
 const INITIAL_EPC_IDS = new Set(EPC_CONTRACTORS.map((e) => e.id));
+
+const INITIAL_DEV_PROFILE: DeveloperProfile = {
+  name: 'Enza Construction (Pty) Ltd',
+  type: 'EPC+developer',
+  home: 'South Africa',
+  sizeMin: 15,
+  sizeMax: 350,
+  sectors: ['Water', 'Sanitation', 'Renewable energy', 'Transport'],
+  models: ['EPC', 'EPC+F', 'Concession', 'BOT'],
+  geos: ['South Africa', 'SADC', 'Kenya', 'Sub-Saharan Africa'],
+  local:
+    'CIDB Grade 9GB / 9CE · Level 1 B-BBEE South African contractor; municipal MFMA s 120 PPP & turnkey experience',
+  esg: 'ISO 9001, ISO 14001, ISO 45001 certified',
+};
+
+const INITIAL_CONSORTIA: Record<string, ConsortiumState> = {
+  p1: {
+    epcs: ['enza-const'],
+    devs: [],
+    caps: ['c1', 'c7'],
+    saved: null,
+  },
+  p2: {
+    epcs: ['scatec-asa', 'enza-const'],
+    devs: [],
+    caps: ['c4', 'c7'],
+    saved: '2026-11-20',
+  },
+  p21: {
+    epcs: ['voith-hydro', 'kalika-np'],
+    devs: [],
+    caps: ['c3', 'c37'],
+    saved: '2026-11-21',
+  },
+};
+
+const WB_COUNTRY_TO_JKEY: Record<string, string> = {
+  ZA: 'za-nat',
+  ZAF: 'za-nat',
+  KE: 'ke-nat',
+  KEN: 'ke-nat',
+  NG: 'ng-nat',
+  NGA: 'ng-nat',
+  NP: 'np-nat',
+  NPL: 'np-nat',
+  IN: 'in-nat',
+  IND: 'in-nat',
+  MA: 'ma-nat',
+  MAR: 'ma-nat',
+  EG: 'eg-nat',
+  EGY: 'eg-nat',
+  GH: 'gh-nat',
+  GHA: 'gh-nat',
+  ZM: 'zm-nat',
+  ZMB: 'zm-nat',
+  SN: 'sn-nat',
+  SEN: 'sn-nat',
+  CD: 'cd-nat',
+  COD: 'cd-nat',
+  UG: 'ug-nat',
+  UGA: 'ug-nat',
+  ET: 'et-nat',
+  ETH: 'et-nat',
+  RW: 'rw-nat',
+  RWA: 'rw-nat',
+  TZ: 'tz-nat',
+  TZA: 'tz-nat',
+  BR: 'br-nat',
+  BRA: 'br-nat',
+  ID: 'id-nat',
+  IDN: 'id-nat',
+};
 
 async function computeClientAuditHash(payload: Record<string, unknown>): Promise<string> {
   const canonical = JSON.stringify(payload);
@@ -172,6 +255,16 @@ export default function App() {
   const [engagements, setEngagements] =
     useState<Record<string, Engagement>>(INITIAL_ENGAGEMENTS);
   const [mandate, setMandate] = useState<ProviderMandate>(INITIAL_MANDATE);
+  const [prepStates, setPrepStates] = useState<Record<string, PrepState>>(() => {
+    const out: Record<string, PrepState> = {};
+    Object.values(INITIAL_PROJECTS).forEach((p) => {
+      out[p.id] = buildPrepState(p);
+    });
+    return out;
+  });
+  const [consortia, setConsortia] = useState<Record<string, ConsortiumState>>(INITIAL_CONSORTIA);
+  const [devProfile, setDevProfile] = useState<DeveloperProfile>(INITIAL_DEV_PROFILE);
+  const [showMarketPreview, setShowMarketPreview] = useState<boolean>(false);
 
   // Cross-view map & explorer integration state
   const [focusedMapCountry, setFocusedMapCountry] = useState<string | null>(
@@ -219,7 +312,24 @@ export default function App() {
           setJurisdiction(data.jurisdiction);
         }
         if (data.projects && typeof data.projects === 'object' && Object.keys(data.projects).length > 0) {
-          setProjects((prev) => ({ ...prev, ...data.projects }));
+          setProjects((prev) => {
+            const merged = { ...prev, ...(data.projects as Record<string, Project>) };
+            setPrepStates((prevPrep) => {
+              const nextPrep = {
+                ...prevPrep,
+                ...((data.prepStates as Record<string, PrepState>) || {}),
+              };
+              Object.values(merged).forEach((p) => {
+                if (!nextPrep[p.id]) {
+                  nextPrep[p.id] = buildPrepState(p);
+                }
+              });
+              return nextPrep;
+            });
+            return merged;
+          });
+        } else if (data.prepStates && typeof data.prepStates === 'object') {
+          setPrepStates((prev) => ({ ...prev, ...data.prepStates }));
         }
         if (Array.isArray(data.workspaceProjectIds) && data.workspaceProjectIds.length > 0) {
           setWorkspaceProjectIds(data.workspaceProjectIds);
@@ -232,6 +342,15 @@ export default function App() {
         }
         if (data.mandate && typeof data.mandate === 'object') {
           setMandate((prev) => ({ ...prev, ...data.mandate }));
+        }
+        if (data.consortia && typeof data.consortia === 'object') {
+          setConsortia((prev) => ({ ...prev, ...data.consortia }));
+        }
+        if (data.devProfile && typeof data.devProfile === 'object') {
+          setDevProfile((prev) => ({ ...prev, ...data.devProfile }));
+        }
+        if (typeof data.showMarketPreview === 'boolean') {
+          setShowMarketPreview(data.showMarketPreview);
         }
         if (Array.isArray(data.capitalProviders) && data.capitalProviders.length > 0) {
           const customOnly = (data.capitalProviders as CapitalProvider[]).filter(
@@ -281,6 +400,10 @@ export default function App() {
           projects,
           engagements,
           mandate,
+          prepStates,
+          consortia,
+          devProfile,
+          showMarketPreview,
           capitalProviders: customProviders,
           epcContractors: customEpcs,
         }),
@@ -296,6 +419,10 @@ export default function App() {
     projects,
     engagements,
     mandate,
+    prepStates,
+    consortia,
+    devProfile,
+    showMarketPreview,
     capitalProviders,
     epcContractors,
   ]);
@@ -381,22 +508,29 @@ export default function App() {
   const handleCreateProjectFromWizard = (payload: IntakeWizardSubmitPayload) => {
     const id = `p${Object.keys(projects).length + 1}`;
     const jKey = payload.jurisdictionKey || jurisdiction;
+    const jSpec = getJurisdiction(jKey);
     const jurisdictionLabel =
-      JURISDICTION_OPTIONS.find((j) => j.value === jKey)?.label ||
-      'South Africa — Metropolitan (City of Johannesburg)';
+      JURISDICTION_OPTIONS.find((j) => j.value === jKey)?.label || jSpec.label;
+    const sponsorName =
+      payload.sponsor?.trim() || payload.cojEntity || jSpec.owner || jurisdictionLabel;
 
     const newProj: Project = {
       id,
       name: payload.name,
+      sponsor: sponsorName,
       sector: payload.sector,
       jurisdiction: jurisdictionLabel,
+      jkey: jKey,
+      deliveryModel: payload.deliveryModel,
+      unsolicited: payload.unsolicited,
+      published: false,
       stage: payload.stage,
       capex: payload.capexM * 1e6,
-      currency: payload.currency || 'ZAR',
+      currency: payload.currency || jSpec.ccy || 'USD',
       updated: '2026-11-24',
       readiness: payload.readiness,
       desc: payload.desc,
-      authorityName: payload.cojEntity || jurisdictionLabel,
+      authorityName: payload.cojEntity || sponsorName,
       cojEntity: payload.cojEntity,
       gdsPillar: payload.gdsPillar,
       mfmaClassification: payload.mfmaClassification,
@@ -409,8 +543,10 @@ export default function App() {
       gaps: payload.gaps,
     };
 
+    const initialPrep = buildPrepState(newProj);
     setJurisdiction(jKey);
     setProjects((prev) => ({ ...prev, [id]: newProj }));
+    setPrepStates((prev) => ({ ...prev, [id]: initialPrep }));
     setWorkspaceProjectIds((prev) => [id, ...prev]);
     setActiveProjectId(id);
 
@@ -421,6 +557,11 @@ export default function App() {
         [roomKey]: {
           status: 'interest',
           date: '2026-11-24',
+          pid: id,
+          partyId: 'c13',
+          partyKind: 'capital',
+          initiator: 'owner',
+          unsolicited: payload.unsolicited,
           note: `Borrower intake room initialized with ${payload.uploadedDocs.length} SHA-256 verified file(s).`,
           qaLog: [],
           auditTrail: [
@@ -433,9 +574,9 @@ export default function App() {
       }));
     }
 
-    handleSelectTab('workspace');
+    handleSelectTab('preparation');
     showToast(
-      `Project "${payload.name}" (${getCurrencySymbol(newProj.currency)}${payload.capexM}m ${newProj.currency}) created with ${payload.uploadedDocs.length} uploaded doc(s).`
+      `Project "${payload.name}" (${getCurrencySymbol(newProj.currency)}${payload.capexM}m ${newProj.currency}) created and routed to Preparation Gate.`
     );
   };
 
@@ -492,8 +633,13 @@ export default function App() {
     const newProj: Project = {
       id,
       name: payload.name,
+      sponsor: payload.sponsor || payload.authorityName || payload.jurisdictionLabel,
       sector: payload.sector,
       jurisdiction: payload.jurisdictionLabel,
+      jkey: payload.jurisdictionKey,
+      deliveryModel: 'state',
+      published: false,
+      unsolicited: false,
       stage: payload.stage,
       capex: payload.capex,
       currency: payload.currency,
@@ -521,15 +667,174 @@ export default function App() {
       ],
     };
 
+    const initialPrep = buildPrepState(newProj);
     setJurisdiction(payload.jurisdictionKey);
     setRole('borrower');
     setProjects((prev) => ({ ...prev, [id]: newProj }));
+    setPrepStates((prev) => ({ ...prev, [id]: initialPrep }));
     setWorkspaceProjectIds((prev) => [id, ...prev]);
     setActiveProjectId(id);
     handleSelectTab('workspace');
     showToast(
       `Originated "${payload.name}" from live public registry into Workspace.`
     );
+  };
+
+  const handleOriginateLiveProject = (wb: WorldBankLiveProject) => {
+    const jkey = WB_COUNTRY_TO_JKEY[wb.countryCode.toUpperCase()] || jurisdiction;
+    const jSpec = getJurisdiction(jkey);
+    const capexUsd = wb.totalCommitmentUsd > 0 ? wb.totalCommitmentUsd : 60e6;
+    const sectorGuess = /water|sanit/i.test(wb.sectorName)
+      ? 'Water & sanitation'
+      : /energy|power|solar|hydro|elec/i.test(wb.sectorName)
+        ? 'Renewable energy'
+        : /transport|road|rail|port/i.test(wb.sectorName)
+          ? 'Transport / logistics'
+          : 'Municipal services';
+
+    handleOriginatePublicProject({
+      idHint: `wb-${wb.id.toLowerCase()}`,
+      name: wb.name,
+      sponsor: wb.sponsor || wb.borrower || `${wb.countryName} Implementing Authority`,
+      sector: sectorGuess,
+      jurisdictionKey: jkey,
+      jurisdictionLabel: `${wb.countryName} — ${jSpec.tierLabel}`,
+      capex: capexUsd,
+      currency: 'USD',
+      stage: /active|pipeline/i.test(wb.status) ? 'structuring' : 'feasibility',
+      readiness: 54,
+      desc: `${wb.sourceSystem || 'World Bank Operations API'} mandate (${wb.id}, ${wb.lendingInstrument || 'IPF'}). Implementing agency: ${wb.implementingAgency || wb.borrower}.`,
+      authorityName: wb.implementingAgency || wb.borrower,
+      financingGap: 'Assess co-financing, local-currency parallel tranche, or turnkey EPC packaging.',
+    });
+  };
+
+  const handleUpdatePrep = (projectId: string, nextPrep: PrepState) => {
+    const proj = projects[projectId];
+    setPrepStates((prev) => ({ ...prev, [projectId]: nextPrep }));
+    if (proj) {
+      const nextReadiness = computeReadiness(proj, nextPrep);
+      setProjects((prev) => ({
+        ...prev,
+        [projectId]: {
+          ...prev[projectId],
+          readiness: nextReadiness,
+          updated: new Date().toISOString().slice(0, 10),
+        },
+      }));
+    }
+  };
+
+  const handlePublishProject = (projectId: string) => {
+    const proj = projects[projectId];
+    if (!proj) return;
+    const prep = prepStates[projectId] || buildPrepState(proj);
+    const gate = canPublishProject(proj, prep);
+    if (!gate.ok) {
+      showToast(
+        `Publication gate blocked (${gate.score}/100 readiness, ${gate.criticalFails.length} failing critical check(s)).`
+      );
+      return;
+    }
+    setPrepStates((prev) => ({
+      ...prev,
+      [projectId]: { ...prep, published: true },
+    }));
+    setProjects((prev) => ({
+      ...prev,
+      [projectId]: {
+        ...prev[projectId],
+        published: true,
+        prepPublished: true,
+        readiness: gate.score,
+      },
+    }));
+    showToast(`Published "${proj.name}" to Capital & Developer Opportunities market feed.`);
+  };
+
+  const handleUpdateConsortium = (projectId: string, next: ConsortiumState) => {
+    setConsortia((prev) => ({ ...prev, [projectId]: next }));
+  };
+
+  const handleProposeConsortium = (projectId: string) => {
+    const proj = projects[projectId];
+    if (!proj) return;
+    const cons = consortia[projectId] || { epcs: [], devs: [], caps: [], saved: null };
+    const epcId = cons.epcs[0] || cons.devs[0];
+    const capId = cons.caps[0] || 'c13';
+    const epcObj = epcContractors.find((e) => e.id === epcId);
+    const capObj = capitalProviders.find((c) => c.id === capId);
+    const today = new Date().toISOString().slice(0, 10);
+
+    setConsortia((prev) => ({
+      ...prev,
+      [projectId]: { ...cons, saved: today },
+    }));
+
+    const roomKey = `${projectId}-${capId}`;
+    setEngagements((prev) => {
+      const existing = prev[roomKey];
+      return {
+        ...prev,
+        [roomKey]: {
+          ...existing,
+          status:
+            existing?.status && existing.status !== 'none' ? existing.status : 'interest',
+          date: today,
+          pid: projectId,
+          partyId: capId,
+          partyKind: 'capital',
+          initiator: 'owner',
+          unsolicited: Boolean(proj.unsolicited),
+          epcPartnerId: epcObj?.id,
+          epcPartnerName: epcObj?.name,
+          note: `Consortium proposed: ${epcObj?.name || 'EPC Lead'} + ${capObj?.name || capId} for ${proj.name}.`,
+          qaLog: existing?.qaLog || [],
+          auditTrail: [
+            ...(existing?.auditTrail || []),
+            {
+              date: today,
+              event: `Consortium proposed (${epcObj?.name || 'EPC'} + ${capObj?.name || capId})`,
+            },
+          ],
+        },
+      };
+    });
+
+    handleSelectTab('dealroom');
+    showToast(
+      `Consortium (${epcObj?.name || 'EPC'} + ${capObj?.name || 'Capital'}) proposed in Deal Room.`
+    );
+  };
+
+  const handleAddEpcToConsortium = (epc: EpcContractor) => {
+    const pid = activeProjectId;
+    const current = consortia[pid] || { epcs: [], devs: [], caps: [], saved: null };
+    if (!current.epcs.includes(epc.id)) {
+      setConsortia((prev) => ({
+        ...prev,
+        [pid]: { ...current, epcs: [...current.epcs, epc.id] },
+      }));
+    }
+    if (!workspaceProjectIds.includes(pid)) {
+      setWorkspaceProjectIds((prev) => [pid, ...prev]);
+    }
+    showToast(`Added ${epc.name} to Consortium Builder for "${projects[pid]?.name || pid}".`);
+  };
+
+  const handleAddCapToConsortium = (cap: CapitalProvider) => {
+    const pid = activeProjectId;
+    const current = consortia[pid] || { epcs: [], devs: [], caps: [], saved: null };
+    if (!current.caps.includes(cap.id)) {
+      setConsortia((prev) => ({
+        ...prev,
+        [pid]: { ...current, caps: [...current.caps, cap.id] },
+      }));
+    }
+    if (!workspaceProjectIds.includes(pid)) {
+      setWorkspaceProjectIds((prev) => [pid, ...prev]);
+    }
+    showToast(`Added ${cap.name} to Consortium Builder for "${projects[pid]?.name || pid}".`);
   };
 
   const handleToggleActivity = (
@@ -633,31 +938,57 @@ export default function App() {
   };
 
   const handleSubmitEngage = (
-    action: 'interest' | 'nda' | 'rfi',
+    action: 'interest' | 'eoi' | 'nda' | 'rfi',
     note: string
   ) => {
     if (!engageTarget) return;
-    const key =
-      engageTarget.type === 'capital'
-        ? `${activeProjectId}-${engageTarget.id}`
-        : `${engageTarget.id}-c13`;
+    const isEpcBid = engageTarget.type === 'epc' || (engageTarget.type === 'project' && role === 'epc');
+    const matchedEpc = isEpcBid
+      ? epcContractors.find((e) =>
+          engageTarget.type === 'epc'
+            ? e.id === engageTarget.id
+            : e.name.toLowerCase() === devProfile.name.toLowerCase()
+        )
+      : undefined;
 
-    const nextStatus: EngagementStatus = action === 'nda' ? 'nda' : 'interest';
+    const pid = engageTarget.type === 'capital' ? activeProjectId : engageTarget.id;
+    const partyId =
+      engageTarget.type === 'capital'
+        ? engageTarget.id
+        : isEpcBid
+          ? matchedEpc?.id || 'enza-const'
+          : 'c13';
+    const key = `${pid}-${partyId}`;
+
+    const nextStatus: EngagementStatus =
+      action === 'nda' ? 'nda' : action === 'eoi' ? 'eoi' : 'interest';
     const label =
       action === 'nda'
         ? 'NDA & common data room requested'
-        : action === 'rfi'
-          ? 'Information request submitted'
-          : 'Interest expressed';
+        : action === 'eoi'
+          ? 'EOI / Consortium bid intent submitted'
+          : action === 'rfi'
+            ? 'Information request submitted'
+            : 'Interest expressed';
 
     setEngagements((prev) => {
       const existing = prev[key];
+      const proj = projects[pid];
       return {
         ...prev,
         [key]: {
           ...existing,
           status: nextStatus,
           date: '2026-11-24',
+          pid,
+          partyId,
+          partyKind: isEpcBid ? 'developer' : 'capital',
+          initiator: engageTarget.type === 'project' ? 'party' : 'owner',
+          unsolicited: Boolean(proj?.unsolicited),
+          epcPartnerId: isEpcBid ? partyId : existing?.epcPartnerId,
+          epcPartnerName: isEpcBid
+            ? matchedEpc?.name || devProfile.name
+            : existing?.epcPartnerName,
           note: note || label,
           qaLog: existing?.qaLog || [],
           auditTrail: [
@@ -679,7 +1010,9 @@ export default function App() {
     const labels: Record<EngagementStatus, string> = {
       none: 'Reset',
       interest: 'Interest expressed',
+      eoi: 'EOI / Bid Intent recorded',
       nda: 'Mutual NDA signed & common data room unlocked',
+      data: 'Common Data Room unlocked',
       terms: 'Indicative Term Sheet issued',
       closed: 'Signed Financial Close recorded',
     };
@@ -773,8 +1106,13 @@ export default function App() {
     const pooledProj: Project = {
       id,
       name: `Pooled SPV Bond (${selectedProjects.length} Authorities · $${pool.totalPoolUsdM.toFixed(0)}m)`,
+      sponsor: `Pooled Municipal SPV (${selectedProjects.map((p) => p.sponsor || p.authorityName || p.name).slice(0, 2).join(' + ')})`,
       sector: allSameSector && first ? first.sector : 'Water & sanitation',
       jurisdiction: 'Regional Pooled SPV (Multi-Authority)',
+      jkey: first?.jkey || jurisdiction,
+      deliveryModel: 'ppp-avail',
+      published: false,
+      unsolicited: false,
       stage: 'structuring',
       capex: Math.round(pool.totalPoolUsdM * 1e6),
       currency: 'USD',
@@ -802,7 +1140,9 @@ export default function App() {
       ],
     };
 
+    const initialPrep = buildPrepState(pooledProj);
     setProjects((prev) => ({ ...prev, [id]: pooledProj }));
+    setPrepStates((prev) => ({ ...prev, [id]: initialPrep }));
     setWorkspaceProjectIds((prev) => [id, ...prev]);
     setActiveProjectId(id);
     showToast(
@@ -972,6 +1312,7 @@ export default function App() {
             providerCount={capitalProviders.length}
             epcCount={epcContractors.length}
             engagementCount={engagementCount}
+            countryCount={COUNTRIES_LIST.length}
             onNavigate={handleSelectTab}
             onEnterRole={handleEnterRole}
             onFocusMapCountry={(countryKey) => {
@@ -1001,6 +1342,7 @@ export default function App() {
         {activeTab === 'projects' && (
           <ProjectsView
             projects={projects}
+            prepStates={prepStates}
             workspaceProjectIds={workspaceProjectIds}
             activeProjectId={activeProjectId}
             role={role}
@@ -1009,6 +1351,10 @@ export default function App() {
             epcContractors={epcContractors}
             onOpenBrief={(id) => setBriefProjectId(id)}
             onAddToWorkspace={(id, openNow = true) => handleAddToWorkspace(id, openNow)}
+            onOpenPreparation={(id) => {
+              setActiveProjectId(id);
+              handleSelectTab('preparation');
+            }}
             onViewMatches={(id) => {
               setActiveProjectId(id);
               handleSelectTab('matches');
@@ -1023,7 +1369,21 @@ export default function App() {
             onOpenNewProject={() => {
               if (role === 'borrower') setNewProjectOpen(true);
             }}
+            onOriginateLiveProject={handleOriginateLiveProject}
             onNavigate={handleSelectTab}
+          />
+        )}
+
+        {activeTab === 'preparation' && (
+          <PreparationView
+            projects={projects}
+            activeProjectId={activeProjectId}
+            prepStates={prepStates}
+            onSelectProject={setActiveProjectId}
+            onUpdatePrep={handleUpdatePrep}
+            onPublishProject={handlePublishProject}
+            onNavigate={handleSelectTab}
+            onToast={showToast}
           />
         )}
 
@@ -1031,6 +1391,8 @@ export default function App() {
           <WorkspaceView
             role={role}
             projects={projects}
+            prepStates={prepStates}
+            consortia={consortia}
             workspaceProjectIds={workspaceProjectIds}
             activeProjectId={activeProjectId}
             focusedLineDept={focusedLineDept}
@@ -1048,6 +1410,8 @@ export default function App() {
             onToggleActivity={handleToggleActivity}
             onCycleGapStatus={handleCycleGapStatus}
             onUpdateLineFunctionTask={handleUpdateLineFunctionTask}
+            onUpdateConsortium={handleUpdateConsortium}
+            onProposeConsortium={handleProposeConsortium}
             onNavigate={handleSelectTab}
             onToast={showToast}
             onCreatePooledSpv={handleCreatePooledSpv}
@@ -1061,7 +1425,20 @@ export default function App() {
             jurisdiction={jurisdiction}
             onNavigate={handleSelectTab}
             onInviteEpc={handleInviteEpcFromDirectory}
+            onAddToConsortium={handleAddEpcToConsortium}
             onOpenOnboard={() => handleSelectTab('onboard')}
+          />
+        )}
+
+        {activeTab === 'devprofile' && (
+          <DeveloperSelfProfileView
+            devProfile={devProfile}
+            epcContractors={epcContractors}
+            onSaveDevProfile={(next) => {
+              setDevProfile(next);
+              showToast(`Developer / EPC profile saved for ${next.name}.`);
+            }}
+            onPreviewOpportunities={() => handleSelectTab('opps')}
           />
         )}
 
@@ -1097,6 +1474,7 @@ export default function App() {
             onOpenEngage={(capId, capName) =>
               setEngageTarget({ type: 'capital', id: capId, name: capName })
             }
+            onAddToConsortium={handleAddCapToConsortium}
             onNavigate={handleSelectTab}
           />
         )}
@@ -1163,8 +1541,13 @@ export default function App() {
 
         {activeTab === 'opps' && (
           <OpportunitiesView
+            role={role}
             projects={projects}
+            prepStates={prepStates}
             mandate={mandate}
+            devProfile={devProfile}
+            showMarketPreview={showMarketPreview}
+            onToggleMarketPreview={setShowMarketPreview}
             onOpenBrief={(id) => setBriefProjectId(id)}
             onOpenEngageProject={(projId, projName) =>
               setEngageTarget({ type: 'project', id: projId, name: projName })
@@ -1176,6 +1559,7 @@ export default function App() {
           <PipelineView
             projects={projects}
             capitalProviders={capitalProviders}
+            epcContractors={epcContractors}
             engagements={engagements}
             onNavigate={handleSelectTab}
           />
@@ -1199,9 +1583,9 @@ export default function App() {
       </main>
 
       <footer className="border-t border-white/10 px-6 py-6 text-center text-xs text-slate-500">
-        City of Johannesburg · Capital Intelligence · Infrastructure funding platform · Live
-        public data sourced directly from South Africa National Treasury Municipal Money API,
-        openAFRICA, World Bank Open Data &amp; GeoBoundaries. Analytical views are decision
+        Capital Intelligence · Global Infrastructure Funding &amp; Consortium Platform · Live
+        public data sourced from South Africa National Treasury Municipal Money API, openAFRICA,
+        World Bank Open Data &amp; IATI / AfDB registries. Analytical outputs are decision
         support, not a formal legal opinion or claim of committed capital.
       </footer>
 
@@ -1246,6 +1630,7 @@ export default function App() {
 
       <ProjectBriefModal
         project={briefProjectId ? projects[briefProjectId] || null : null}
+        prepState={briefProjectId ? prepStates[briefProjectId] : undefined}
         capitalProviders={capitalProviders}
         onClose={() => setBriefProjectId(null)}
         onOpenWorkspace={(id) => {

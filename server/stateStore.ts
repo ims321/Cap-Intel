@@ -14,6 +14,10 @@ export interface PersistedPlatformState {
   epcContractors?: unknown[];
   engagements?: Record<string, unknown>;
   mandate?: unknown;
+  prepStates?: Record<string, unknown>;
+  consortia?: Record<string, unknown>;
+  devProfile?: unknown;
+  showMarketPreview?: boolean;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');

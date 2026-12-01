@@ -120,26 +120,30 @@ test('OFFICIAL_PIPELINE_PROJECTS are pre-sourced natively into INITIAL_PROJECTS 
   assert.equal(lobito.sourceCategory, 'AU Agenda 2063 / PIDA');
   assert.equal(lobito.stages.length, 6);
   assert.ok(lobito.gaps.length >= 2);
-  assert.equal('officialUrl' in auOnly[0], false);
+  assert.ok(typeof auOnly[0].officialUrl === 'string' && auOnly[0].officialUrl.startsWith('https://'));
 
   const imported = buildProjectFromOfficial(auOnly[0], 'p-imported');
   assert.equal(imported.id, 'p-imported');
   assert.equal(imported.name, auOnly[0].name);
 });
 
-test('Capital Explorer contains exclusively real institutions with zero archetype or placeholder names', () => {
-  const forbidden = /(archetype|placeholder|\(illustrative\)|syndicate \()/i;
+test('Capital Explorer contains real institutions and explicitly discloses analytical archetypes with zero fabricated names', () => {
+  const forbidden = /(placeholder|\(illustrative\)|syndicate \()/i;
   for (const prov of INITIAL_CAPITAL) {
     assert.equal(
       forbidden.test(prov.name),
       false,
-      `Provider name "${prov.name}" contains placeholder/archetype wording`
+      `Provider name "${prov.name}" contains placeholder/illustrative wording`
     );
     assert.equal(
       forbidden.test(prov.source),
       false,
-      `Provider source "${prov.source}" contains placeholder/archetype wording`
+      `Provider source "${prov.source}" contains placeholder/illustrative wording`
     );
+    if (/archetype/i.test(prov.name)) {
+      assert.equal(prov.source, 'Archetype — analytical (not a named institution)');
+      assert.equal(prov.confidence, 'inferred');
+    }
   }
   assert.ok(INITIAL_CAPITAL.some((c) => c.name.includes('A.P. Moller Capital')));
   assert.ok(INITIAL_CAPITAL.some((c) => c.name.includes('Wellcome Trust')));
@@ -220,10 +224,12 @@ test('buildCapitalGuidePayload supplies full app context including scenarios, le
   });
 
   assert.ok(payload.projectsCatalogSummary.length >= 28);
-  assert.equal(payload.scenariosSummary.length, 4);
+  assert.equal(payload.scenariosSummary.length, 5);
   assert.ok(payload.legalRegimesSummary.some((l) => l.includes('MFMA')));
   assert.ok(payload.relevantProviders.some((p) => p.name.includes('BADEA') || p.name.includes('DBSA')));
   assert.ok(payload.activeProjectDetail.includes(INITIAL_PROJECTS.p1.name));
-  assert.ok(payload.platformGuideSummary.includes('Auto-hiding left sidebar'));
+  assert.ok(payload.platformGuideSummary.includes('Capital Intelligence'));
+  assert.ok(payload.platformGuideSummary.includes('Publication Gate'));
+  assert.ok(payload.platformGuideSummary.includes('Consortium Builder'));
 });
 

@@ -1,4 +1,4 @@
-import { FOREIGN_EPC_COMPLIANCE_BY_JURISDICTION } from '../data/epcData';
+import { getForeignComplianceGuide } from '../data/epcData';
 import type {
   CapitalProvider,
   DealDocumentKind,
@@ -80,15 +80,33 @@ export function defaultGoverningLawForJurisdiction(jurisdiction: string): string
     return 'Laws of the Republic of Kenya (PFMA 2012 & PPP Act 2021)';
   }
   if (j.includes('zambia')) {
-    return 'Laws of the Republic of Zambia (Public-Private Partnership Act & PFMA)';
+    return 'Laws of the Republic of Zambia (PPP Act & Local Government Act 2019)';
   }
-  if (j.includes('drc')) {
+  if (j.includes('drc') || j.includes('congo')) {
     return 'Laws of the Democratic Republic of the Congo (OHADA & PPP Law 18/016)';
   }
   if (j.includes('nigeria')) {
-    return 'Laws of the Federal Republic of Nigeria (ICRC Act & ISA)';
+    return 'Laws of the Federal Republic of Nigeria (ICRC Act & Fiscal Responsibility Act)';
   }
-  return 'Applicable Host Jurisdiction Law & ICC / AFSA Arbitration';
+  if (j.includes('nepal')) {
+    return 'Laws of Nepal (PPP & Investment Act 2075, FITTA 2075, LGOA 2074 & Public Procurement Act 2063)';
+  }
+  if (j.includes('india')) {
+    return 'Laws of India (Contract Act 1872, State Municipal / PPP Frameworks & Arbitration Act 1996)';
+  }
+  if (j.includes('united states')) {
+    return 'Applicable US State / Municipal Bond & P3 Law';
+  }
+  if (j.includes('united kingdom')) {
+    return 'Laws of England & Wales (Procurement Act 2023 / Local Government Finance)';
+  }
+  if (j.includes('brazil')) {
+    return 'Laws of the Federative Republic of Brazil (PPP Law 11.079/2004 & Concessions Law 8.987/1995)';
+  }
+  if (j.includes('indonesia')) {
+    return 'Laws of the Republic of Indonesia (Perpres 38/2015 PPP Regulation)';
+  }
+  return 'Applicable Host Jurisdiction Law & ICC / LCIA / UNCITRAL Arbitration';
 }
 
 function formatCapexLine(project: Project): string {
@@ -403,10 +421,7 @@ export function generateDealDocument(
   }
 
   if (kind === 'ppp_gate') {
-    const jKey = matchComplianceKeyFromJurisdiction(ctx.project.jurisdiction);
-    const comp =
-      FOREIGN_EPC_COMPLIANCE_BY_JURISDICTION[jKey] ||
-      FOREIGN_EPC_COMPLIANCE_BY_JURISDICTION['af-continental'];
+    const comp = getForeignComplianceGuide(ctx.project.jkey || ctx.project.jurisdiction);
     const localJvPct = ctx.builderParams?.localJvPct ?? 30;
     const jvSufficient = localJvPct >= 30;
 

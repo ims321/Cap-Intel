@@ -20,6 +20,7 @@ interface LandingViewProps {
   providerCount: number;
   epcCount: number;
   engagementCount: number;
+  countryCount?: number;
   onNavigate: (tab: TabId) => void;
   onEnterRole: (role: Role, tab: TabId) => void;
   onFocusMapCountry: (countryKey: string) => void;
@@ -33,10 +34,12 @@ const FEATURED_HUBS: Array<{
   label: string;
   volume: string;
 }> = [
-  { key: 'ZAF', label: 'South Africa', volume: '$1.12bn inbound' },
-  { key: 'Kenya', label: 'Kenya', volume: '$1.14bn inbound' },
-  { key: 'DRC', label: 'DRC', volume: '$475m inbound' },
-  { key: 'Nigeria', label: 'Nigeria', volume: '$695m inbound' },
+  { key: 'ZAF', label: 'South Africa', volume: 'Mapped tier rules' },
+  { key: 'Kenya', label: 'Kenya', volume: 'PPP & Counties' },
+  { key: 'Nigeria', label: 'Nigeria', volume: 'States & ICRC' },
+  { key: 'Nepal', label: 'Nepal', volume: 'IBN & Palikas' },
+  { key: 'India', label: 'India', volume: 'DEA & States' },
+  { key: 'Morocco', label: 'Morocco', volume: 'SDL & Masen' },
 ];
 
 export function LandingView({
@@ -44,6 +47,7 @@ export function LandingView({
   providerCount,
   epcCount,
   engagementCount,
+  countryCount = 87,
   onNavigate,
   onEnterRole,
   onFocusMapCountry,
@@ -86,7 +90,7 @@ export function LandingView({
       .geoOrthographic()
       .scale(215)
       .translate([width / 2, height / 2])
-      .rotate([-20, -4, 0])
+      .rotate([-35, -8, 0])
       .clipAngle(90);
 
     const path = d3.geoPath().projection(projection);
@@ -124,6 +128,35 @@ export function LandingView({
       .attr('stroke', 'rgba(255, 255, 255, 0.06)')
       .attr('stroke-width', 0.6);
 
+    const highlightedNames = new Set([
+      'South Africa',
+      'Kenya',
+      'Nigeria',
+      'Ghana',
+      'Zambia',
+      'Senegal',
+      'Dem. Rep. Congo',
+      'Ethiopia',
+      'Egypt',
+      'Morocco',
+      'Mozambique',
+      'Angola',
+      'Tanzania',
+      'Rwanda',
+      'Botswana',
+      'Namibia',
+      'Uganda',
+      "Côte d'Ivoire",
+      'India',
+      'Nepal',
+      'Indonesia',
+      'United Arab Emirates',
+      'Saudi Arabia',
+      'Germany',
+      'United Kingdom',
+      'France',
+    ]);
+
     svg
       .append('g')
       .selectAll('path')
@@ -132,37 +165,13 @@ export function LandingView({
       .attr('d', (d) => path(d as d3.GeoPermissibleObjects) || '')
       .attr('fill', (d) => {
         const name = (d.properties as { name?: string })?.name || '';
-        if (
-          [
-            'South Africa',
-            'Kenya',
-            'Nigeria',
-            'Ghana',
-            'Zambia',
-            'Senegal',
-            'Dem. Rep. Congo',
-            'Ethiopia',
-            'Egypt',
-            'Morocco',
-            'Mozambique',
-            'Angola',
-            'Tanzania',
-            'Rwanda',
-            'Botswana',
-            'Namibia',
-            'Uganda',
-            "Côte d'Ivoire",
-          ].includes(name)
-        ) {
-          return '#184054';
-        }
-        return '#101f33';
+        return highlightedNames.has(name) ? '#184054' : '#101f33';
       })
       .attr('stroke', 'rgba(255, 255, 255, 0.09)')
       .attr('stroke-width', 0.5);
 
     const arcGroup = svg.append('g');
-    FLOW_DATA.slice(0, 45).forEach((f) => {
+    FLOW_DATA.slice(0, 60).forEach((f) => {
       const a = CENTROIDS[f.from];
       const b = CENTROIDS[f.to];
       if (!a || !b) return;
@@ -183,7 +192,7 @@ export function LandingView({
         .attr('fill', 'none')
         .attr('stroke', TYPE_COLOR[f.type])
         .attr('stroke-width', isHighlighted ? 2.5 : 1.15)
-        .attr('stroke-opacity', hoveredHub ? (isHighlighted ? 0.95 : 0.16) : 0.6)
+        .attr('stroke-opacity', hoveredHub ? (isHighlighted ? 0.95 : 0.16) : 0.55)
         .attr('stroke-linecap', 'round');
     });
 
@@ -192,7 +201,7 @@ export function LandingView({
       if (key === 'South Africa') return;
       const proj = projection(coords);
       if (!proj) return;
-      const dist = d3.geoDistance(coords, [20, 4]);
+      const dist = d3.geoDistance(coords, [35, 8]);
       if (dist > Math.PI / 2) return;
       const active = hoveredHub === key;
       hubGroup
@@ -212,7 +221,6 @@ export function LandingView({
 
   return (
     <div className="space-y-16 pb-14">
-      {/* SIMPLIFIED HERO WITH TWO ENTRY BUTTONS */}
       <section
         ref={heroRef}
         className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#07101d]"
@@ -228,7 +236,7 @@ export function LandingView({
               alt=""
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
-              className="h-full w-full object-cover opacity-45"
+              className="h-full w-full object-cover opacity-40"
             />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-[#0d2238] via-[#07101d] to-[#122a3a]" />
@@ -237,7 +245,7 @@ export function LandingView({
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060c16]/96 via-[#060c16]/85 to-[#060c16]/55"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060c16]/96 via-[#060c16]/86 to-[#060c16]/55"
         />
         <div
           aria-hidden="true"
@@ -252,8 +260,8 @@ export function LandingView({
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-6 lg:col-span-7"
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">
-                City of Johannesburg · A World-Class African City · Service with Pride
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">
+                Global Infrastructure Capital Origination · {countryCount} Countries · National, State &amp; Municipal Tiers
               </p>
               <h1
                 className="font-display font-normal tracking-tight text-slate-50"
@@ -263,49 +271,52 @@ export function LandingView({
                   textWrap: 'balance',
                 }}
               >
-                Source competitive capital for Joburg &amp; African infrastructure.
+                Prepare bankable projects. Assemble consortia. Source competitive capital.
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-slate-200">
-                Built for City of Johannesburg MOEs, municipal borrowers, institutional capital
-                providers, and turnkey EPC consortiums inside one compliance-verified,
-                MFMA &amp; NDA-gated transaction platform.
+                Built for sovereign ministries, provincial/state treasuries, municipalities,
+                global institutional capital providers, and turnkey EPC consortiums across
+                Africa, South Asia, and global corridors inside one gate-controlled platform.
               </p>
 
-              {/* Two Clean Primary Entry Buttons */}
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => onEnterRole('borrower', 'workspace')}
-                  className="rounded-lg bg-teal-400 px-6 py-3.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-teal-300 whitespace-nowrap shrink-0"
+                  onClick={() => onEnterRole('borrower', 'preparation')}
+                  className="rounded-lg bg-teal-400 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-teal-300 whitespace-nowrap shrink-0"
                 >
                   Enter as Borrower
                 </button>
                 <button
                   type="button"
-                  onClick={() => onEnterRole('provider', 'mandate')}
-                  className="rounded-lg border border-amber-300/50 bg-amber-300/15 px-6 py-3.5 text-sm font-semibold text-amber-100 backdrop-blur-md transition-colors hover:bg-amber-300/25 whitespace-nowrap shrink-0"
+                  onClick={() => onEnterRole('provider', 'opps')}
+                  className="rounded-lg border border-amber-300/50 bg-amber-300/15 px-5 py-3 text-sm font-semibold text-amber-100 backdrop-blur-md transition-colors hover:bg-amber-300/25 whitespace-nowrap shrink-0"
                 >
                   Enter as Capital Provider
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEnterRole('epc', 'devprofile')}
+                  className="rounded-lg border border-sky-300/45 bg-sky-300/12 px-5 py-3 text-sm font-semibold text-sky-100 backdrop-blur-md transition-colors hover:bg-sky-300/20 whitespace-nowrap shrink-0"
+                >
+                  Enter as Developer / EPC
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-slate-400">
-                <span>
-                  Turnkey EPC or BOOT developer?{' '}
-                  <button
-                    type="button"
-                    onClick={() => onEnterRole('epc', 'projects')}
-                    className="font-semibold text-teal-300 underline decoration-teal-400/40 underline-offset-4 hover:text-teal-200"
-                  >
-                    Enter as Developer / EPC →
-                  </button>
-                </span>
                 <button
                   type="button"
-                  onClick={() => onNavigate('coj')}
-                  className="font-semibold text-amber-300 underline decoration-amber-400/40 underline-offset-4 hover:text-amber-200"
+                  onClick={() => onNavigate('projects')}
+                  className="font-semibold text-teal-300 underline decoration-teal-400/40 underline-offset-4 hover:text-teal-200"
                 >
-                  Open Joburg MOE Hub →
+                  Projects database (Live + Official registries) →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('legal')}
+                  className="font-semibold text-slate-200 underline decoration-white/25 underline-offset-4 hover:text-white"
+                >
+                  Country × Tier Legal Matrix →
                 </button>
                 <button
                   type="button"
@@ -317,7 +328,6 @@ export function LandingView({
               </div>
             </motion.div>
 
-            {/* Orthographic Corridor Globe */}
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -329,7 +339,7 @@ export function LandingView({
                   ref={svgRef}
                   viewBox="0 0 520 470"
                   className="h-auto w-full drop-shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
-                  aria-label="Interactive orthographic map of African infrastructure capital corridors"
+                  aria-label="Interactive orthographic map of global infrastructure capital corridors"
                 />
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
                   {FEATURED_HUBS.map((hub) => (
@@ -345,7 +355,7 @@ export function LandingView({
                           : 'hover:text-teal-300'
                       }`}
                     >
-                      {hub.label} · <span className="font-mono-num">{hub.volume}</span>
+                      {hub.label} · <span className="text-slate-400">{hub.volume}</span>
                     </button>
                   ))}
                 </div>
@@ -353,14 +363,13 @@ export function LandingView({
             </motion.div>
           </div>
 
-          {/* Quantitative Proof Strip */}
           <div className="mt-10 grid grid-cols-2 gap-4 border-t border-white/15 pt-7 sm:grid-cols-4">
             <div className="border-r border-white/10 pr-4 last:border-r-0">
               <div className="font-mono-num text-3xl font-semibold text-slate-50">
                 {projectCount}
               </div>
               <div className="mt-1 text-xs font-medium text-slate-300">
-                Projects in unified database
+                Verified sponsor mandates &amp; DBs
               </div>
             </div>
             <div className="border-r border-white/10 pr-4 last:border-r-0">
@@ -368,7 +377,7 @@ export function LandingView({
                 {providerCount}
               </div>
               <div className="mt-1 text-xs font-medium text-slate-300">
-                Global capital providers
+                Global capital providers &amp; ECAs
               </div>
             </div>
             <div className="border-r border-white/10 pr-4 last:border-r-0">
@@ -391,21 +400,19 @@ export function LandingView({
         </div>
       </section>
 
-      {/* ANIMATED ENTERPRISE EXPLAINER */}
       <AnimatedExplainer onEnterRole={onEnterRole} />
 
-      {/* THREE INSTITUTIONAL ROLES */}
       <section aria-labelledby="roles-heading">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-300">
-              Three Categories · One Deal Architecture
+              Three Institutional Categories · One Publication Gate
             </p>
             <h2
               id="roles-heading"
               className="font-display mt-1.5 text-2xl font-medium tracking-tight text-slate-100 sm:text-3xl"
             >
-              Built for borrowers, capital providers, and turnkey consortiums
+              Built for public sponsors, capital providers, and turnkey consortiums
             </h2>
           </div>
           <button
@@ -421,44 +428,45 @@ export function LandingView({
           <article className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-6">
             <div>
               <div className="font-mono-num text-xs font-semibold text-teal-300">
-                01 · BORROWER
+                01 · BORROWER / PUBLIC SPONSOR
               </div>
               <h3 className="font-display mt-2 text-xl font-medium text-slate-100">
-                Municipalities, Utilities &amp; Ministries
+                Ministries, Provinces, States &amp; Cities
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
-                Anchor projects in live public fiscal data, check MFMA/PFMA/OHADA borrowing
-                authority, run the guided Scenarios Wizard, and shortlist capital + EPC partners.
+                Complete stage-gated Preparation tasks, verify Country × Tier statutory rules
+                before going to market, run Scenarios A–E, and clear the Publication Gate (≥60%
+                readiness, 0 critical fails).
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onEnterRole('borrower', 'workspace')}
+              onClick={() => onEnterRole('borrower', 'preparation')}
               className="mt-5 w-fit rounded-lg bg-teal-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-300 whitespace-nowrap shrink-0"
             >
-              Open Borrower Workspace
+              Open Borrower Preparation
             </button>
           </article>
 
           <article className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-6">
             <div>
               <div className="font-mono-num text-xs font-semibold text-amber-300">
-                02 · CAPITAL PROVIDER
+                02 · CAPITAL PROVIDER / ECA
               </div>
               <h3 className="font-display mt-2 text-xl font-medium text-slate-100">
-                DFIs, Pension Funds, SWFs &amp; Banks
+                DFIs, Funds, SWFs, Commercial Banks &amp; ECAs
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
-                Configure deployment mandates, screen pre-vetted African &amp; AU PIDA projects,
-                model flow interventions, and execute NDA-gated deals alongside Tier-1 EPCs.
+                Screen published mandates matched to your currency, sovereign-only rules, and
+                sector ticket, join EPC-led consortia, and execute NDA-gated transactions.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onEnterRole('provider', 'mandate')}
+              onClick={() => onEnterRole('provider', 'opps')}
               className="mt-5 w-fit rounded-lg border border-amber-300/45 bg-amber-300/15 px-4 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-300/25 whitespace-nowrap shrink-0"
             >
-              Configure Provider Mandate
+              View Qualified Opportunities
             </button>
           </article>
 
@@ -468,25 +476,25 @@ export function LandingView({
                 03 · DEVELOPER / EPC / TURNKEY
               </div>
               <h3 className="font-display mt-2 text-xl font-medium text-slate-100">
-                Consortium Leads &amp; Turnkey Operators
+                Consortium Leads, Civil EPCs &amp; Operators
               </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
-                Match turnkey capabilities and vendor/ECA financing to active mandates, and
-                review country-by-country foreign contractor licensing, B-BBEE, tax &amp; FX rules.
+                Maintain your firm’s capabilities &amp; ECA pairings, review foreign contractor
+                licensing, localization &amp; tax rules across {countryCount} countries, and
+                submit consortium bids or compliant PPP proposals.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onEnterRole('epc', 'epcs')}
+              onClick={() => onEnterRole('epc', 'devprofile')}
               className="mt-5 w-fit rounded-lg border border-sky-300/45 bg-sky-300/12 px-4 py-2 text-xs font-semibold text-sky-100 hover:bg-sky-300/20 whitespace-nowrap shrink-0"
             >
-              Open EPC &amp; Compliance Hub
+              Manage Developer Profile
             </button>
           </article>
         </div>
       </section>
 
-      {/* EVIDENCE LABELS */}
       <section aria-labelledby="evidence-heading">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-4">
           <h2

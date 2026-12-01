@@ -6,7 +6,7 @@ import type {
   Project,
   TabId,
 } from '../types/capital';
-import { scoreMatch } from '../utils/finance';
+import { scoreCapitalMatchDetail } from '../utils/prepEngine';
 import {
   EngagementText,
   EvidenceText,
@@ -19,6 +19,7 @@ interface MatchesViewProps {
   capitalProviders: CapitalProvider[];
   engagements: Record<string, Engagement>;
   onOpenEngage: (capId: string, capName: string) => void;
+  onAddToConsortium?: (cap: CapitalProvider) => void;
   onNavigate: (tab: TabId) => void;
 }
 
@@ -38,6 +39,7 @@ export function MatchesView({
   capitalProviders,
   engagements,
   onOpenEngage,
+  onAddToConsortium,
   onNavigate,
 }: MatchesViewProps) {
   const [search, setSearch] = useState('');
@@ -46,19 +48,21 @@ export function MatchesView({
   const [minScore, setMinScore] = useState(0);
   const [statusFilter, setStatusFilter] = useState('all');
   const [overlookedOnly, setOverlookedOnly] = useState(false);
+  const [showIneligible, setShowIneligible] = useState(false);
 
   const ranked = useMemo(() => {
     const q = search.trim().toLowerCase();
     return capitalProviders
       .map((c) => {
-        const score = scoreMatch(project, c);
+        const detail = scoreCapitalMatchDetail(project, c);
         const eng = engagements[`${project.id}-${c.id}`];
         const engStatus = eng?.status || 'none';
-        return { ...c, score, engStatus };
+        return { ...c, score: detail.score, detail, engStatus };
       })
       .filter((c) => {
         const hay = `${c.name} ${c.desc} ${c.type} ${c.category} ${c.nontraditionalTag ?? ''}`.toLowerCase();
         return (
+          (showIneligible || c.detail.eligible) &&
           (!q || hay.includes(q)) &&
           (category === 'all' || c.category === category) &&
           (instrument === 'all' || c.type === instrument) &&
@@ -67,7 +71,13 @@ export function MatchesView({
           (!overlookedOnly || Boolean(c.overlooked))
         );
       })
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) =>
+        a.detail.eligible === b.detail.eligible
+          ? b.score - a.score
+          : a.detail.eligible
+            ? -1
+            : 1
+      );
   }, [
     project,
     capitalProviders,
@@ -78,16 +88,22 @@ export function MatchesView({
     minScore,
     statusFilter,
     overlookedOnly,
+    showIneligible,
   ]);
+
+  const hiddenIneligibleCount = useMemo(
+    () =>
+      capitalProviders.filter((c) => !scoreCapitalMatchDetail(project, c).eligible).length,
+    [project, capitalProviders]
+  );
 
   return (
     <section aria-labelledby="matches-heading" className="space-y-6">
       <SectionHeader
         title="Capital matches"
-        hint={`Ranked for "${project.name}" (${STAGE_LABEL[project.stage]}) by stage fit, legal compatibility & mandate alignment`}
+        hint={`Legally-screened matches for "${project.name}" (Sponsor: ${project.sponsor}) at ${STAGE_LABEL[project.stage]} stage`}
       />
 
-      {/* Filter Bar */}
       <div className="grid gap-3 rounded-xl border border-white/10 bg-[#0b1424] p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <label
@@ -193,22 +209,33 @@ export function MatchesView({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="font-mono-num text-xs text-slate-400">
-          {ranked.length} matched providers · illustrative stage &amp; mandate fit
+          {ranked.length} matched providers · {hiddenIneligibleCount} legally restricted windows ({showIneligible ? 'shown' : 'hidden'})
         </div>
-        <button
-          type="button"
-          onClick={() => setOverlookedOnly((prev) => !prev)}
-          aria-pressed={overlookedOnly}
-          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            overlookedOnly
-              ? 'border-amber-300/50 bg-amber-300/15 text-amber-200'
-              : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
-          }`}
-        >
-          {overlookedOnly
-            ? 'Showing non-traditional & overlooked pools'
-            : 'Filter: Overlooked & non-traditional pools'}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300 select-none">
+            <input
+              type="checkbox"
+              checked={showIneligible}
+              onChange={(e) => setShowIneligible(e.target.checked)}
+              className="h-3.5 w-3.5 accent-rose-400"
+            />
+            <span>Show legally restricted / ineligible ({hiddenIneligibleCount})</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => setOverlookedOnly((prev) => !prev)}
+            aria-pressed={overlookedOnly}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              overlookedOnly
+                ? 'border-amber-300/50 bg-amber-300/15 text-amber-200'
+                : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
+            }`}
+          >
+            {overlookedOnly
+              ? 'Showing overlooked pools'
+              : 'Filter: Overlooked pools'}
+          </button>
+        </div>
       </div>
 
       {ranked.length > 0 ? (
@@ -216,7 +243,11 @@ export function MatchesView({
           {ranked.map((c) => (
             <article
               key={c.id}
-              className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0b1424] p-6"
+              className={`flex flex-col justify-between rounded-xl border p-6 ${
+                c.detail.eligible
+                  ? 'border-white/10 bg-[#0b1424]'
+                  : 'border-rose-400/25 bg-[#120d16]'
+              }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-4">
@@ -226,16 +257,17 @@ export function MatchesView({
                       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-violet-300">
                         <span>{c.category}</span>
                         {c.nontraditionalTag && (
-                          <span className="rounded bg-amber-300/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
-                            {c.nontraditionalTag}
-                          </span>
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-amber-300">{c.nontraditionalTag}</span>
+                          </>
                         )}
                       </div>
                       <h3 className="mt-0.5 text-base font-semibold text-slate-100">
                         {c.name}
                       </h3>
                       <div className="mt-0.5 text-xs text-slate-400">
-                        {c.type}
+                        {c.type} · {c.currency}
                       </div>
                     </div>
                   </div>
@@ -249,14 +281,25 @@ export function MatchesView({
                   </div>
                 </div>
 
-                <p className="mt-3 text-sm text-slate-300">{c.desc}</p>
+                {c.detail.blocks.length > 0 && (
+                  <div className="mt-3 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
+                    <strong>Legal / mandate block:</strong> {c.detail.blocks.join(' · ')}
+                  </div>
+                )}
 
-                <div className="mt-2.5 text-xs text-slate-400">
-                  Stages:{' '}
-                  <span className="text-slate-200">
-                    {c.stages.map((s) => STAGE_LABEL[s]).join(' · ')}
-                  </span>
-                </div>
+                {c.detail.reasons.length > 0 && (
+                  <p className="mt-3 text-xs text-emerald-300">
+                    Match drivers: {c.detail.reasons.join(' · ')}
+                  </p>
+                )}
+
+                {c.detail.neg.length > 0 && (
+                  <p className="mt-1 text-xs text-amber-300/90">
+                    Caveats: {c.detail.neg.join(' · ')}
+                  </p>
+                )}
+
+                <p className="mt-2.5 text-sm text-slate-300">{c.desc}</p>
 
                 <dl className="mt-4 grid grid-cols-3 gap-3 border-y border-white/8 py-3">
                   <div>
@@ -264,15 +307,17 @@ export function MatchesView({
                       Ticket
                     </dt>
                     <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
-                      {c.ticket}
+                      {!c.officialUrl && c.ticketIndicative
+                        ? `Unverified (${c.ticketIndicative})`
+                        : c.ticket}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Currency
+                      Stages
                     </dt>
-                    <dd className="font-mono-num mt-0.5 text-xs font-semibold text-slate-100">
-                      {c.currency}
+                    <dd className="mt-0.5 text-xs font-semibold text-slate-200">
+                      {c.stages.map((s) => STAGE_LABEL[s]).join(', ')}
                     </dd>
                   </div>
                   <div>
@@ -291,7 +336,16 @@ export function MatchesView({
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {onAddToConsortium && c.detail.eligible && (
+                    <button
+                      type="button"
+                      onClick={() => onAddToConsortium(c)}
+                      className="rounded-lg border border-teal-400/40 bg-teal-400/10 px-3 py-1.5 text-xs font-semibold text-teal-200 hover:bg-teal-400/20 whitespace-nowrap shrink-0"
+                    >
+                      + Consortium
+                    </button>
+                  )}
                   {c.engStatus === 'none' && (
                     <button
                       type="button"
@@ -324,7 +378,7 @@ export function MatchesView({
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                   <span>
-                    {c.source} · {c.verified}
+                    {c.source} · {c.verified || 'Pending'}
                   </span>
                   {c.officialUrl && (
                     <a
@@ -347,7 +401,7 @@ export function MatchesView({
             No capital providers match these filters
           </h3>
           <p className="mt-1 text-sm text-slate-400">
-            Reset the minimum fit score or broaden category and instrument filters.
+            Reset the minimum fit score, broaden filters, or toggle legally restricted lenders.
           </p>
           <button
             type="button"
@@ -358,6 +412,7 @@ export function MatchesView({
               setMinScore(0);
               setStatusFilter('all');
               setOverlookedOnly(false);
+              setShowIneligible(true);
             }}
             className="mt-4 rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5"
           >

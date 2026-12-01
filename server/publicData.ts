@@ -3,9 +3,12 @@ import type {
   CountryIso3,
   CountryPublicCoverage,
   CountryWdiMetrics,
+  LiveFeedStatusItem,
+  LiveProjectsFeedResponse,
   SAMunicipalitiesResponse,
   SAMunicipalityDetail,
   SubnationalFiscalRow,
+  WorldBankLiveProject,
 } from '../src/types/publicData.ts';
 import {
   mapWorldBankProjectsResponse,
@@ -102,6 +105,40 @@ export const COUNTRY_SPECS: Record<CountryIso3, CountryStaticSpec> = {
     jurisdictionKey: 'ng-state',
     localCurrency: 'NGN',
   },
+  NPL: {
+    iso3: 'NPL',
+    iso2: 'NP',
+    name: 'Nepal',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · 7 Provinces & 753 Palikas + Live WB Pipeline',
+    subnationalUnitLabel: 'Provinces (7 ADM1 · 753 Local Palikas)',
+    defaultUnitCount: 7,
+    gbLevel: 'ADM1',
+    unitSingular: 'Province',
+    primarySourceName: 'GeoBoundaries Nepal ADM1 + NNRFC / SuTRA Framework + World Bank API',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      'Official 7 Nepali Provinces (covering 753 local Palikas) paired with live World Bank hydro, urban & resilience operations. Unaudited live Palika SuTRA JSON is not yet open-API exposed; fiscal ceilings reflect NNRFC federal transfers.',
+    jurisdictionKey: 'np-nat',
+    localCurrency: 'NPR',
+  },
+  IND: {
+    iso3: 'IND',
+    iso2: 'IN',
+    name: 'India',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · 36 States/UTs + Live WB Pipeline',
+    subnationalUnitLabel: 'States & Union Territories (36 ADM1 · ULBs)',
+    defaultUnitCount: 36,
+    gbLevel: 'ADM1',
+    unitSingular: 'State / UT',
+    primarySourceName: 'GeoBoundaries India ADM1 + World Bank API + SEBI/DEA Framework',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      'All 36 Indian States & Union Territories paired with live World Bank operations (urban transport, water, state highways, power). State & ULB fiscal accounts are published individually rather than via a single open Treasury JSON API.',
+    jurisdictionKey: 'in-muni',
+    localCurrency: 'INR',
+  },
   ZMB: {
     iso3: 'ZMB',
     iso2: 'ZM',
@@ -150,7 +187,7 @@ export const COUNTRY_SPECS: Record<CountryIso3, CountryStaticSpec> = {
     primarySourceUrl: 'https://www.geoboundaries.org',
     coverageNote:
       'All 26 DRC Provinces paired with live World Bank transport, corridor, and municipal access operations. Subnational accounts remain decentralized without an open provincial Treasury API.',
-    jurisdictionKey: 'drc-prov',
+    jurisdictionKey: 'cd-prov',
     localCurrency: 'USD',
   },
   UGA: {
@@ -201,7 +238,7 @@ export const COUNTRY_SPECS: Record<CountryIso3, CountryStaticSpec> = {
     primarySourceUrl: 'https://www.geoboundaries.org',
     coverageNote:
       'Official 12 Moroccan Regions paired with live World Bank water security, municipal performance, and green transition financings.',
-    jurisdictionKey: 'ma-nat',
+    jurisdictionKey: 'ma-spv',
     localCurrency: 'MAD',
   },
   EGY: {
@@ -220,6 +257,74 @@ export const COUNTRY_SPECS: Record<CountryIso3, CountryStaticSpec> = {
       'All 27 Egyptian Governorates paired with live World Bank transport, green resilience, and sanitation facilities.',
     jurisdictionKey: 'eg-nat',
     localCurrency: 'EGP',
+  },
+  BRA: {
+    iso3: 'BRA',
+    iso2: 'BR',
+    name: 'Brazil',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · 27 States/DF + Live WB Pipeline',
+    subnationalUnitLabel: 'States & Federal District',
+    defaultUnitCount: 27,
+    gbLevel: 'ADM1',
+    unitSingular: 'State / DF',
+    primarySourceName: 'GeoBoundaries Official Brazil ADM1 + World Bank API',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      '27 Brazilian States & Federal District paired with live World Bank subnational water, transit, and climate operations.',
+    jurisdictionKey: 'br-nat',
+    localCurrency: 'BRL',
+  },
+  IDN: {
+    iso3: 'IDN',
+    iso2: 'ID',
+    name: 'Indonesia',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · 38 Provinces + Live WB Pipeline',
+    subnationalUnitLabel: 'Provinces',
+    defaultUnitCount: 38,
+    gbLevel: 'ADM1',
+    unitSingular: 'Province',
+    primarySourceName: 'GeoBoundaries Official Indonesia ADM1 + World Bank API',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      'Indonesian Provinces paired with live World Bank energy transition, urban sanitation, and logistics resilience loans.',
+    jurisdictionKey: 'id-nat',
+    localCurrency: 'IDR',
+  },
+  GBR: {
+    iso3: 'GBR',
+    iso2: 'GB',
+    name: 'United Kingdom',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · UK Regions & Nations (GeoBoundaries)',
+    subnationalUnitLabel: 'Nations / Regions',
+    defaultUnitCount: 4,
+    gbLevel: 'ADM1',
+    unitSingular: 'Nation / Region',
+    primarySourceName: 'GeoBoundaries UK ADM1 + World Bank WDI',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      'UK subnational boundary roster and WDI sovereign macro benchmarks (donor/investor jurisdiction — no active World Bank borrower pipeline).',
+    jurisdictionKey: 'gb-nat',
+    localCurrency: 'GBP',
+  },
+  USA: {
+    iso3: 'USA',
+    iso2: 'US',
+    name: 'United States',
+    tier: 'tier3_subnational_registry_wb',
+    tierLabel: 'Tier 3 · 50 States & Territories (GeoBoundaries)',
+    subnationalUnitLabel: 'States & Territories',
+    defaultUnitCount: 51,
+    gbLevel: 'ADM1',
+    unitSingular: 'State / Territory',
+    primarySourceName: 'GeoBoundaries USA ADM1 + World Bank WDI',
+    primarySourceUrl: 'https://www.geoboundaries.org',
+    coverageNote:
+      'US States & territories boundary roster and WDI macro benchmarks (donor/investor jurisdiction — municipal bonds regulated domestically outside World Bank lending).',
+    jurisdictionKey: 'us-nat',
+    localCurrency: 'USD',
   },
 };
 
@@ -702,3 +807,149 @@ export async function getCountryPublicDetail(
     };
   });
 }
+
+function mapIatiOrAfdbActivity(raw: Record<string, unknown>, idx: number): WorldBankLiveProject | null {
+  const titleArr = raw.title_narrative as unknown;
+  const titleStr =
+    Array.isArray(titleArr) && typeof titleArr[0] === 'string'
+      ? titleArr[0]
+      : typeof raw.title === 'string'
+        ? raw.title
+        : typeof raw.project_title === 'string'
+          ? raw.project_title
+          : '';
+  const cleanName = titleStr.trim();
+  if (!cleanName) return null;
+
+  const id = String(raw.iati_identifier || raw.project_id || raw.id || `iati-${idx}`);
+  const countryCode = Array.isArray(raw.recipient_country_code)
+    ? String(raw.recipient_country_code[0] || '')
+    : String(raw.country_code || raw.country || '').slice(0, 2).toUpperCase();
+  const countryName = Array.isArray(raw.recipient_country_narrative)
+    ? String(raw.recipient_country_narrative[0] || countryCode || 'Regional')
+    : String(raw.country_name || countryCode || 'Regional');
+  const org = Array.isArray(raw.participating_org_narrative)
+    ? String(raw.participating_org_narrative[0] || '')
+    : String(raw.reporting_org_narrative || raw.borrower || raw.implementing_agency || '');
+
+  return {
+    id,
+    name: cleanName,
+    countryCode,
+    countryName,
+    status: String(raw.activity_status_name || raw.status || 'Active'),
+    approvalDate: String(
+      (Array.isArray(raw.activity_date_iso_date) ? raw.activity_date_iso_date[0] : undefined) ||
+        raw.approval_date ||
+        ''
+    ),
+    closingDate: '',
+    totalCommitmentUsd: Number(raw.transaction_value_usd || raw.commitment_usd || 0) || 0,
+    sectorName: Array.isArray(raw.sector_narrative)
+      ? String(raw.sector_narrative[0] || 'Infrastructure')
+      : String(raw.sector || 'Infrastructure'),
+    lendingInstrument: 'DFI / IATI Registry',
+    borrower: org || `${countryName} Executing Agency`,
+    implementingAgency: org || `${countryName} Executing Agency`,
+    sponsor: org || `${countryName} Government / Public Promoter`,
+    sourceSystem: 'IATI / AfDB Datastore',
+    projectUrl: id.startsWith('XM-') || id.includes('-') ? `https://d-portal.org/ctrack.html#view=act&aid=${encodeURIComponent(id)}` : null,
+  };
+}
+
+export async function fetchLiveGlobalProjects(
+  countryCode?: string,
+): Promise<LiveProjectsFeedResponse> {
+  const cleanCode = (countryCode || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  const cacheKey = `live_projects_v2_${cleanCode || 'GLOBAL'}`;
+
+  return withCache(
+    cacheKey,
+    async () => {
+      const feeds: LiveFeedStatusItem[] = [];
+      const collected: WorldBankLiveProject[] = [];
+
+      // 1. Live World Bank Operations API v2
+      const wbUrl =
+        cleanCode && cleanCode !== 'ALL'
+          ? `${WB_PROJECTS_BASE}?format=json&countrycode_exact=${encodeURIComponent(cleanCode.slice(0, 2))}&rows=24&srt=boardapprovaldate&order=desc`
+          : `${WB_PROJECTS_BASE}?format=json&countrycode_exact=ZA;KE;NG;NP;IN;GH;ZM;ET;SN;MA;EG;TZ;UG;RW;CI;CD&rows=36&srt=boardapprovaldate&order=desc`;
+
+      try {
+        const rawWb = await fetchJson<unknown>(wbUrl, 12000);
+        const mapped = mapWorldBankProjectsResponse(rawWb);
+        mapped.projects.forEach((p) =>
+          collected.push({ ...p, sourceSystem: 'World Bank Operations API' }),
+        );
+        feeds.push({
+          id: 'wb-api',
+          label: 'World Bank Operations API v2',
+          endpointUrl: 'https://search.worldbank.org/api/v2/projects',
+          status: mapped.projects.length > 0 ? 'live' : 'unavailable',
+          recordCount: mapped.projects.length,
+          note:
+            mapped.projects.length > 0
+              ? `Fetched ${mapped.projects.length} live operations (total ${mapped.total} indexed).`
+              : 'Returned 0 matching operations for filter.',
+        });
+      } catch (err) {
+        feeds.push({
+          id: 'wb-api',
+          label: 'World Bank Operations API v2',
+          endpointUrl: 'https://search.worldbank.org/api/v2/projects',
+          status: 'unavailable',
+          recordCount: 0,
+          note: err instanceof Error ? `Live feed unavailable (${err.message})` : 'Live feed unavailable.',
+        });
+      }
+
+      // 2. Live AfDB / IATI Public Registry probe (never fabricated on timeout/auth rejection)
+      const iatiQuery =
+        cleanCode && cleanCode !== 'ALL'
+          ? `recipient_country_code:${cleanCode.slice(0, 2)}`
+          : `reporting_org_ref:(XM-DAC-46002 OR XM-DAC-918-3) AND (sector_category_code:(210 OR 230 OR 140))`;
+      const iatiUrl = `https://api.iatistandard.org/datastore/activity/select?q=${encodeURIComponent(iatiQuery)}&rows=10&wt=json`;
+
+      try {
+        const rawIati = await fetchJson<{ response?: { docs?: Array<Record<string, unknown>> } }>(
+          iatiUrl,
+          5000,
+        );
+        const docs = Array.isArray(rawIati?.response?.docs) ? rawIati.response.docs : [];
+        const mappedIati = docs
+          .map((d, idx) => mapIatiOrAfdbActivity(d, idx))
+          .filter((x): x is WorldBankLiveProject => Boolean(x));
+        collected.push(...mappedIati);
+        feeds.push({
+          id: 'iati-afdb',
+          label: 'AfDB / IATI Open Activity Datastore',
+          endpointUrl: 'https://api.iatistandard.org',
+          status: mappedIati.length > 0 ? 'live' : 'unavailable',
+          recordCount: mappedIati.length,
+          note:
+            mappedIati.length > 0
+              ? `Fetched ${mappedIati.length} live AfDB / DFI IATI activities.`
+              : 'No public IATI activities returned for query.',
+        });
+      } catch {
+        feeds.push({
+          id: 'iati-afdb',
+          label: 'AfDB / IATI Open Activity Datastore',
+          endpointUrl: 'https://api.iatistandard.org',
+          status: 'unavailable',
+          recordCount: 0,
+          note: 'Live endpoint requires API token or is unreachable in sandbox; curated AfDB/AU/IDC/Nepal/India portal records remain verified below.',
+        });
+      }
+
+      return {
+        region: cleanCode || 'Africa, Nepal & India',
+        projects: collected,
+        feeds,
+        fetchedAt: new Date().toISOString(),
+      };
+    },
+    30 * 60 * 1000, // 30-min cache for live pipeline feed
+  );
+}
+

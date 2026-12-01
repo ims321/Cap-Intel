@@ -71,7 +71,7 @@ export function CapitalGuideWidget({
     {
       id: 'welcome',
       sender: 'bot',
-      text: `Welcome to Capital Intelligence Guide. I have full context across all ${Object.keys(projects).length} projects, ${capitalProviders.length} institutional providers, global EPC consortiums, foreign contractor compliance rules across 24 African jurisdictions, Scenarios Wizard, and active Deal Rooms.`,
+      text: `Welcome to Capital Intelligence Guide. I have full context across all ${Object.keys(projects).length} projects, ${capitalProviders.length} institutional providers, global EPC consortiums, foreign contractor compliance rules across 87 countries (480+ government tiers), Preparation Gates, Scenarios A–E, and active Deal Rooms.`,
     },
   ]);
 
@@ -189,7 +189,7 @@ export function CapitalGuideWidget({
       {
         id: 'welcome',
         sender: 'bot',
-        text: `Conversation cleared. Ask about any project (AU PIDA, DFI, national or municipal), any of the ${capitalProviders.length} capital providers, Scenarios A–D, statutory borrowing checks, NDA deal rooms, or navigation.`,
+        text: `Conversation cleared. Ask about any project (AU PIDA, Nepal Hydro/Water, India ULB, DFI, national or municipal), any of the ${capitalProviders.length} capital providers, Scenarios A–E, Preparation Gate rules, statutory borrowing checks, NDA deal rooms, or navigation.`,
       },
     ]);
   };

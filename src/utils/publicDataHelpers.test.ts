@@ -135,6 +135,8 @@ test('mapWorldBankProjectsResponse & parseGeoBoundariesFeatures normalize upstre
   assert.equal(wb.total, 48);
   assert.equal(wb.projects[0].totalCommitmentUsd, 1_000_000_000);
   assert.equal(wb.projects[0].approvalDate, '2023-10-01');
+  assert.equal(wb.projects[0].sponsor, 'National Authority');
+  assert.equal(wb.projects[0].sourceSystem, 'World Bank Operations API v2');
 
   const gb = parseGeoBoundariesFeatures(
     {

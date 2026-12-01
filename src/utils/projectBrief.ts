@@ -1,9 +1,9 @@
 import {
   COUNTRY_JURISDICTION_LINK,
-  LEGAL_BY_JURISDICTION,
   STAGE_LABEL,
   STAGE_ORDER,
 } from '../data/capitalData';
+import { getLegalProfile, resolveCanonicalJurisdiction } from '../data/globalJurisdictions';
 import type {
   CapitalProvider,
   FinancingScenario,
@@ -60,6 +60,9 @@ export interface ProjectBriefModel {
 }
 
 export function resolveLegalKeyForProject(project: Project): string {
+  if (project.jkey) {
+    return resolveCanonicalJurisdiction(project.jkey);
+  }
   const j = project.jurisdiction
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -67,9 +70,16 @@ export function resolveLegalKeyForProject(project: Project): string {
   if (j.includes('south africa') && j.includes('metropolitan')) return 'za-metro';
   if (j.includes('south africa') && j.includes('national')) return 'za-nat';
   if (j.includes('south africa')) return 'za-muni';
-  if (j.includes('kenya')) return 'ke-county';
+  if (j.includes('kenya') && j.includes('national')) return 'ke-nat';
+  if (j.includes('kenya')) return 'ke-muni';
   if (j.includes('zambia')) return 'zm-muni';
-  if (j.includes('drc') || j.includes('congo')) return 'drc-prov';
+  if (j.includes('drc') || j.includes('congo')) return 'cd-prov';
+  if (j.includes('nepal') && j.includes('muni')) return 'np-muni';
+  if (j.includes('nepal') && j.includes('prov')) return 'np-prov';
+  if (j.includes('nepal')) return 'np-nat';
+  if (j.includes('india') && (j.includes('ulb') || j.includes('muni'))) return 'in-muni';
+  if (j.includes('india') && j.includes('spv')) return 'in-spv';
+  if (j.includes('india')) return 'in-nat';
   if (j.includes('cote d')) return 'ci-nat';
 
   for (const [country, key] of Object.entries(COUNTRY_JURISDICTION_LINK)) {
@@ -78,7 +88,7 @@ export function resolveLegalKeyForProject(project: Project): string {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
     if (j.includes(normalizedCountry)) {
-      return key;
+      return resolveCanonicalJurisdiction(key);
     }
   }
   return 'af-continental';
@@ -168,8 +178,7 @@ export function buildProjectBrief(
   const capexFormatted = `${ccyPrefix}${fmtM(project.capex)}m`;
   const referenceCode = `CI-BRIEF-${project.id.toUpperCase()}-2026`;
   const legalProfileKey = resolveLegalKeyForProject(project);
-  const legalProfile =
-    LEGAL_BY_JURISDICTION[legalProfileKey] || LEGAL_BY_JURISDICTION['za-nat'];
+  const legalProfile = getLegalProfile(legalProfileKey);
 
   const readinessTier: ProjectBriefModel['readinessTier'] =
     project.readiness >= 70
@@ -227,7 +236,7 @@ export function buildProjectBrief(
     .slice(0, 6);
 
   const executiveThesis = [
-    `${project.name} (${capexFormatted}, ${STAGE_LABEL[project.stage]} stage) is a ${project.sector.toLowerCase()} mandate domiciled under ${project.jurisdiction}${
+    `${project.name} (${capexFormatted}, ${STAGE_LABEL[project.stage]} stage), sponsored/promoted by ${project.sponsor}, is a ${project.sector.toLowerCase()} mandate domiciled under ${project.jurisdiction}${
       project.authorityName ? ` and registered through ${project.authorityName}` : ''
     }.`,
     project.desc,
@@ -268,7 +277,8 @@ export function buildProjectBrief(
   const plainLines = [
     `EXECUTIVE PROJECT INVESTMENT BRIEF — ${project.name.toUpperCase()}`,
     `Reference: ${referenceCode} | Last Verified: ${project.updated} | Readiness: ${project.readiness}/100 (${readinessTier})`,
-    `Jurisdiction: ${project.jurisdiction} | Sector: ${project.sector} | Capex: ${capexFormatted} | Stage: ${STAGE_LABEL[project.stage]}`,
+    `Sponsor / Promoter: ${project.sponsor} | Jurisdiction: ${project.jurisdiction}`,
+    `Sector: ${project.sector} | Capex: ${capexFormatted} | Stage: ${STAGE_LABEL[project.stage]}`,
     project.authorityName ? `Registry / Authority: ${project.authorityName}` : '',
     project.agendaAlignment ? `Strategic Alignment: ${project.agendaAlignment}` : '',
     '='.repeat(72),
@@ -491,6 +501,33 @@ const SCENARIO_STRUCTURAL_PROFILES: Record<
       'UKEF / SACE SpA / Finnvera / Atradius DSB',
       'TCX (The Currency Exchange Fund) FX Swap Desk',
       'RMB (FirstRand) / Standard Bank Trade & ECA Desk',
+    ],
+  },
+  E: {
+    overview:
+      'ECA-covered local-currency loan intermediated via a domestic commercial bank (Scenario E). Preserves ECA equipment export cover while eliminating statutory foreign-currency borrowing prohibitions by having the local bank absorb cross-currency hedging into its local rate.',
+    waterfallMechanics: [
+      'ECA-Covered Local-Currency Tranche (42.9% capex @ ~10.5% all-in local rate, 12Y / 2Y grace): Domestic commercial bank funds the borrower strictly in project local currency, backed by an ECA credit guarantee + embedded cross-currency swap.',
+      'Domestic Commercial Tranche (57.1% capex @ ~11.0%, 10Y / 1Y grace): Funds onshore civil works alongside local institutional lenders.',
+      'Zero FX Pass-Through to Borrower: Because principal and coupons are billed in local currency, tariff affordability is protected from exchange-rate depreciation shocks.',
+    ],
+    securityAndCovenants: [
+      'Compliant Local-Currency Intermediation: Avoids direct municipal foreign-currency prohibitions (e.g., South Africa MFMA s47(a)) — confirm inter-bank credit support structure with legal counsel.',
+      'ECA Export Content Rules: Retains OEM/exporter procurement eligibility while settling all borrower obligations domestically.',
+      'Ring-Fenced Tariff Escrow & 6-Month DSRA supporting domestic bank syndicate.',
+    ],
+    pros: [
+      'Legally viable path for municipalities barred from direct USD/EUR borrowing to access ECA-backed equipment finance.',
+      'Shields tariff cashflows from sudden exchange-rate depreciation shocks.',
+    ],
+    risks: [
+      'Higher nominal all-in local coupon (~10.5% vs ~8.5% unhedged USD) reflects embedded swap cost.',
+      'Requires domestic tier-1 bank credit line capacity and ECA financial-institution guarantee structure (10–16 months).',
+    ],
+    representativeInstitutions: [
+      'Standard Bank CIB / Nedbank CIB / SBI / KCB (domestic intermediating banks)',
+      'UKEF / Bpifrance / Euler Hermes / JBIC FI-Cover Desks',
+      'TCX (The Currency Exchange Fund) wholesale liquidity hedge',
     ],
   },
 };

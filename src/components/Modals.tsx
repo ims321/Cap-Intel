@@ -612,9 +612,9 @@ export function EngageModal({
 }: {
   target: { type: 'capital' | 'project' | 'epc'; id: string; name: string } | null;
   onClose: () => void;
-  onSubmit: (action: 'interest' | 'nda' | 'rfi', note: string) => void;
+  onSubmit: (action: 'interest' | 'eoi' | 'nda' | 'rfi', note: string) => void;
 }) {
-  const [action, setAction] = useState<'interest' | 'nda' | 'rfi'>('interest');
+  const [action, setAction] = useState<'interest' | 'eoi' | 'nda' | 'rfi'>('interest');
   const [msg, setMsg] = useState('');
 
   if (!target) return null;
@@ -656,11 +656,12 @@ export function EngageModal({
             id="engage-action"
             value={action}
             onChange={(e) =>
-              setAction(e.target.value as 'interest' | 'nda' | 'rfi')
+              setAction(e.target.value as 'interest' | 'eoi' | 'nda' | 'rfi')
             }
             className="w-full rounded-lg border border-white/10 bg-[#08111e] px-3 py-2 text-sm text-slate-100 focus:border-teal-400/50 focus:outline-none"
           >
             <option value="interest">Express interest (non-binding)</option>
+            <option value="eoi">Submit Expression of Interest / Bid Intent</option>
             <option value="nda">Request NDA &amp; common data-room access</option>
             <option value="rfi">Submit request for information</option>
           </select>
@@ -707,39 +708,39 @@ const TUTORIAL_STEPS = [
   {
     title: 'Welcome to Capital Intelligence',
     paragraphs: [
-      'Capital Intelligence connects African Borrowers, Institutional Capital Providers, and Global Developers / EPCs in one end-to-end infrastructure structuring workspace.',
-      'Start from the Home page using the primary Borrower or Capital Provider entry buttons — or switch into Developer / EPC from the left navigation rail.',
+      'Capital Intelligence connects Public & PPP Borrowers, Institutional Capital Providers, and Global Developers / EPCs in one end-to-end infrastructure structuring workspace across 87 countries.',
+      'Start from the Home page using the Borrower, Capital Provider, or Developer / EPC entry buttons — or switch roles anytime in the header.',
     ],
   },
   {
     title: 'Three Institutional Roles, One Shared Database',
     paragraphs: [
-      'Use the Borrower / Provider / Dev & EPC switcher inside the left navigation menu to adapt views and fit scoring immediately.',
+      'Use the Borrower / Provider / Dev & EPC switcher inside the navigation bar to adapt views, Preparation Gates, and fit scoring immediately.',
     ],
     bullets: [
-      'Borrowers search the unified Projects database (municipal + AU Agenda 2063 / PIDA + DFI), add working mandates to their focused Workspace, and match capital.',
-      'Capital Providers define mandates, evaluate readiness & scoped municipal health in Public Data, and issue term sheets.',
-      'Developers / EPCs identify turnkey consortium opportunities, check Foreign EPC Compliance rules across 24 African jurisdictions, and co-invest or bring ECA financing.',
+      'Borrowers search the unified Projects database (municipal + AU PIDA + Nepal + India + World Bank/IATI), run Preparation Gates to qualify mandates, build consortiums, and match capital.',
+      'Capital Providers define mandates, evaluate bankability readiness & scoped subnational health in Public Data, and issue term sheets.',
+      'Developers / EPCs identify turnkey consortium opportunities, check Foreign EPC Compliance across 87 global jurisdictions (Mapped / Partial / Template only), and co-invest or bring ECA financing.',
     ],
   },
   {
-    title: 'Scoped Jurisdiction & Foreign EPC Compliance',
+    title: 'Scoped Jurisdiction & Strict Non-Invention',
     paragraphs: [
-      'When you select a specific country or South African municipality in Public Data or Legal & compliance, the platform isolates that single authority rather than drowning you in continental noise.',
-      'Foreign EPCs and developers get country-by-country guidance on regulator registration (e.g. CIDB, NCA, COREN), local content rules, FX repatriation, PE tax, and PPP procurement acts.',
+      'Every jurisdiction displays explicit rule coverage (Mapped, Partial, or Template only) and Sponsor / Promoter attribution without ever fabricating statutes or municipal budgets.',
+      'Foreign EPCs and developers get country-by-country guidance on regulator registration (e.g. CIDB, NCA, COREN, CNI/DOP), local content rules, FX repatriation, and PPP procurement acts.',
     ],
   },
   {
-    title: 'Guided Scenarios Wizard & Flows Redirection Simulator',
+    title: 'Guided Scenarios A–E & Flows Redirection Simulator',
     paragraphs: [
-      'The 4-step Scenarios Wizard sizes grants, DFI debt, commercial loans, and EPC vendor/ECA credit under FX shocks to output concrete bankability conclusions.',
+      'Compare Scenarios A–E (including Scenario E: ECA-covered local-currency loan via domestic banks) with Present Value, upfront fees, FX/rate shocks, and statutory FX borrowing gates.',
       'In the Flows tab, toggle credit wraps, TCX currency swaps, and statutory clearances to simulate how to redirect global capital into your country.',
     ],
   },
   {
     title: '3-Party Deal Rooms & Common Data Room',
     paragraphs: [
-      'In Deal rooms, Borrowers, Capital Providers, and Consortium EPC leads collaborate on the same transaction, execute mutual NDAs, and upload/inspect files inside the shared Common Data Room.',
+      'In Deal rooms, Borrowers, Capital Providers, and Consortium EPC leads collaborate on the same transaction, track Sponsor / Promoter & unsolicited-PPP warnings, execute mutual NDAs, and inspect SHA-256 files.',
     ],
   },
 ];

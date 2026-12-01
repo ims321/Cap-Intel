@@ -52,6 +52,7 @@ function creditToneClasses(tone: CreditScoreResult['tone']): string {
 export interface OriginatePublicProjectPayload {
   idHint: string;
   name: string;
+  sponsor?: string;
   sector: string;
   jurisdictionKey: string;
   jurisdictionLabel: string;
@@ -76,16 +77,42 @@ interface PublicDataViewProps {
 const JURISDICTION_TO_ISO3: Record<string, CountryIso3> = {
   'za-muni': 'ZAF',
   'za-metro': 'ZAF',
+  'za-prov': 'ZAF',
+  'za-soe': 'ZAF',
   'za-nat': 'ZAF',
+  'ke-nat': 'KEN',
+  'ke-muni': 'KEN',
+  'ke-spv': 'KEN',
   'ke-county': 'KEN',
+  'ng-nat': 'NGA',
+  'ng-prov': 'NGA',
   'ng-state': 'NGA',
   'zm-muni': 'ZMB',
   'gh-nat': 'GHA',
+  'gh-muni': 'GHA',
+  'cd-prov': 'COD',
   'drc-prov': 'COD',
   'ug-nat': 'UGA',
   'sn-nat': 'SEN',
+  'sn-muni': 'SEN',
   'ma-nat': 'MAR',
+  'ma-spv': 'MAR',
   'eg-nat': 'EGY',
+  'et-metro': 'ETH',
+  'rw-metro': 'RWA',
+  'tz-muni': 'TZA',
+  'np-nat': 'NPL',
+  'np-prov': 'NPL',
+  'np-muni': 'NPL',
+  'in-nat': 'IND',
+  'in-prov': 'IND',
+  'in-muni': 'IND',
+  'in-spv': 'IND',
+  'br-nat': 'BRA',
+  'id-nat': 'IDN',
+  'gb-nat': 'GBR',
+  'us-nat': 'USA',
+  'us-muni': 'USA',
 };
 
 function fmtZarCompact(val: number | null | undefined): string {
@@ -493,6 +520,7 @@ export function PublicDataView({
       name: preferredFunction
         ? `${m.name} — ${preferredFunction} Capital Programme`
         : `${m.name} Priority Infrastructure Programme`,
+      sponsor: m.longName,
       sector,
       jurisdictionKey: jKey,
       jurisdictionLabel: jLabel,
@@ -520,6 +548,7 @@ export function PublicDataView({
     onOriginateProject({
       idHint: `${country.iso3.toLowerCase()}-${row.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}`,
       name: `${row.name} (${country.name}) Priority Infrastructure Investment`,
+      sponsor: `${row.name} (${row.unitType})`,
       sector: 'Water & sanitation',
       jurisdictionKey: country.jurisdictionKey,
       jurisdictionLabel: `${country.name} — ${row.unitType} (${row.name})`,
@@ -543,6 +572,7 @@ export function PublicDataView({
     onOriginateProject({
       idHint: `wb-${wb.id.toLowerCase()}`,
       name: `${wb.name} (${wb.id})`,
+      sponsor: wb.sponsor || wb.borrower || `${country.name} Public Promoter`,
       sector: inferWbSector(wb.sectorName),
       jurisdictionKey: country.jurisdictionKey,
       jurisdictionLabel: `${country.name} — Sovereign / Sub-Sovereign`,
@@ -552,7 +582,7 @@ export function PublicDataView({
       readiness: wb.status === 'Active' ? 76 : 54,
       authorityName: `World Bank API (${wb.id}) · ${wb.borrower}`,
       financingGap: `Co-financing & local-currency private capital mobilization alongside World Bank ${wb.lendingInstrument}`,
-      desc: `Imported live from World Bank Operations API (${wb.id}). Status: ${wb.status}. Total Commitment: $${(capexUsd / 1e6).toFixed(1)}m. Sector: ${wb.sectorName}. Board Approval: ${wb.approvalDate || 'n/a'} | Closing: ${wb.closingDate || 'n/a'}.`,
+      desc: `Imported live from World Bank Operations API (${wb.id}). Sponsor / Promoter: ${wb.sponsor || wb.borrower}. Status: ${wb.status}. Total Commitment: $${(capexUsd / 1e6).toFixed(1)}m. Sector: ${wb.sectorName}. Board Approval: ${wb.approvalDate || 'n/a'} | Closing: ${wb.closingDate || 'n/a'}.`,
     });
   };
 
@@ -573,7 +603,7 @@ export function PublicDataView({
     <section aria-labelledby="publicdata-heading" className="space-y-6">
       <SectionHeader
         title="Public Data & Municipal Observatory"
-        hint="Live public Treasury accounts for all 257 South African municipalities plus verified sub-national registries, fiscal allocations & World Bank pipelines across 10 African nations"
+        hint="Live public Treasury accounts for all 257 South African municipalities plus verified sub-national registries, fiscal allocations & World Bank pipelines across 16 countries (Africa, Nepal, India & global benchmarks)"
         action={
           <div className="flex flex-wrap items-center gap-2">
             {activeCountryMeta && (
@@ -666,7 +696,9 @@ export function PublicDataView({
               onClick={() => setShowCountryDirectory((v) => !v)}
               className="rounded-lg border border-white/15 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-teal-400/45 hover:text-teal-200 whitespace-nowrap shrink-0"
             >
-              {showCountryDirectory ? 'Hide 10-country selector' : 'Switch country (10 live)'}
+              {showCountryDirectory
+                ? `Hide ${countries.length || 16}-country selector`
+                : `Switch country (${countries.length || 16} live)`}
             </button>
           </div>
         </div>
@@ -1532,8 +1564,12 @@ export function PublicDataView({
                           <h4 className="mt-1.5 text-sm font-semibold text-slate-100">
                             {wb.name}
                           </h4>
-                          <p className="mt-1 text-xs text-slate-400">
-                            Sector: {wb.sectorName} · Borrower: {wb.borrower}
+                          <p className="mt-1 text-xs text-slate-300">
+                            <span className="text-slate-400">Sponsor / Promoter:</span>{' '}
+                            <strong className="text-slate-100">{wb.sponsor || wb.borrower}</strong>
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-400">
+                            Sector: {wb.sectorName} · {wb.sourceSystem || 'World Bank Operations API'}
                           </p>
                           <p className="mt-0.5 font-mono-num text-[11px] text-slate-500">
                             Approved: {wb.approvalDate || '—'} · Closing:{' '}
@@ -1760,7 +1796,12 @@ export function PublicDataView({
                     </table>
                   </div>
                 ) : (
-                  <div className="grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-3 p-4">
+                    <div className="rounded-lg border border-amber-400/25 bg-amber-400/[0.05] px-3.5 py-2.5 text-xs text-amber-200">
+                      <strong>No verified sub-national budget CSV linked for {activeCountryDetail.country.name} yet:</strong>{' '}
+                      Official {activeCountryDetail.country.subnationalUnitLabel} boundaries are listed below for project origination without inventing fiscal figures.
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                     {filteredSubnational.map((row) => (
                       <div
                         key={row.id}
@@ -1793,6 +1834,7 @@ export function PublicDataView({
                         </button>
                       </div>
                     ))}
+                    </div>
                   </div>
                 )}
               </div>
