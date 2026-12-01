@@ -380,6 +380,10 @@ export interface Engagement {
     name: string;
     uploadedBy: string;
     status: string;
+    docId?: string;
+    sha256?: string;
+    sizeBytes?: number;
+    downloadUrl?: string;
   }>;
   qaLog?: DealRoomMessage[];
   auditTrail?: { date: string; event: string }[];

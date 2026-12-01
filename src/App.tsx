@@ -74,6 +74,7 @@ import {
 import { ProjectBriefModal } from './components/ProjectBriefModal';
 import { CapitalGuideWidget } from './components/CapitalGuideWidget';
 import { ToastBanner } from './components/SharedUI';
+import { computeCanonicalAuditHash, formatTodayIso } from './utils/auditHash';
 
 const INITIAL_CAPITAL_IDS = new Set(INITIAL_CAPITAL.map((c) => c.id));
 const INITIAL_EPC_IDS = new Set(EPC_CONTRACTORS.map((e) => e.id));
@@ -150,30 +151,28 @@ const WB_COUNTRY_TO_JKEY: Record<string, string> = {
   IDN: 'id-nat',
 };
 
-async function computeClientAuditHash(payload: Record<string, unknown>): Promise<string> {
-  const canonical = JSON.stringify(payload);
+const WORKSPACE_ID_RE = /^[a-zA-Z0-9_-]{3,48}$/;
+
+function buildSeedPrepStates(): Record<string, PrepState> {
+  const out: Record<string, PrepState> = {};
+  Object.values(INITIAL_PROJECTS).forEach((p) => {
+    out[p.id] = buildPrepState(p);
+  });
+  return out;
+}
+
+function resolveInitialWorkspaceId(): string {
+  if (typeof window === 'undefined') return 'default';
+  const params = new URLSearchParams(window.location.search);
+  const urlWs = (params.get('ws') || '').trim();
+  if (WORKSPACE_ID_RE.test(urlWs)) return urlWs;
   try {
-    if (typeof window !== 'undefined' && window.crypto?.subtle) {
-      const encoded = new TextEncoder().encode(canonical);
-      const digest = await window.crypto.subtle.digest('SHA-256', encoded);
-      return Array.from(new Uint8Array(digest))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
+    const saved = (window.localStorage.getItem('ci_workspace_id') || '').trim();
+    if (WORKSPACE_ID_RE.test(saved)) return saved;
   } catch {
-    // Fallback deterministic 64-hex hash if crypto.subtle unavailable
+    // Ignore storage access errors
   }
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < canonical.length; i += 1) {
-    const ch = canonical.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 0x01000193);
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b);
-  }
-  return (
-    (h1 >>> 0).toString(16).padStart(8, '0') +
-    (h2 >>> 0).toString(16).padStart(8, '0')
-  ).repeat(4);
+  return 'default';
 }
 
 function resolveInitialTab(): {
@@ -181,6 +180,7 @@ function resolveInitialTab(): {
   role: Role;
   intakeProjectId?: string;
   intakeDept?: LineFunctionDept;
+  projectParam?: string;
 } {
   if (typeof window === 'undefined') {
     return { tab: 'overview', role: 'borrower' };
@@ -190,6 +190,7 @@ function resolveInitialTab(): {
   const roleParam: Role =
     rawRole === 'provider' ? 'provider' : rawRole === 'epc' ? 'epc' : 'borrower';
   const intakeProjectId = params.get('intake') || undefined;
+  const projectParam = params.get('project') || undefined;
   const rawDept = params.get('dept');
   const intakeDept =
     rawDept === 'engineering' ||
@@ -206,10 +207,11 @@ function resolveInitialTab(): {
       role: 'borrower',
       intakeProjectId,
       intakeDept,
+      projectParam: intakeProjectId,
     };
   }
   if (tabParam) {
-    return { tab: tabParam, role: roleParam };
+    return { tab: tabParam, role: roleParam, projectParam };
   }
   if (params.get('autostart') === '1') {
     return {
@@ -220,14 +222,19 @@ function resolveInitialTab(): {
             ? 'projects'
             : 'workspace',
       role: roleParam,
+      projectParam,
     };
   }
-  return { tab: 'overview', role: roleParam };
+  return { tab: 'overview', role: roleParam, projectParam };
 }
 
 export default function App() {
   const initial = useMemo(() => resolveInitialTab(), []);
 
+  const [workspaceId, setWorkspaceId] = useState<string>(() => resolveInitialWorkspaceId());
+  const [availableWorkspaces, setAvailableWorkspaces] = useState<
+    Array<{ workspaceId: string; updatedAt: string }>
+  >([{ workspaceId: 'default', updatedAt: '' }]);
   const [role, setRole] = useState<Role>(initial.role);
   const [activeTab, setActiveTab] = useState<TabId>(initial.tab);
   const [tabHistory, setTabHistory] = useState<Array<{ tab: TabId; role: Role }>>([]);
@@ -240,13 +247,14 @@ export default function App() {
     useState<Record<string, Project>>(INITIAL_PROJECTS);
   const [workspaceProjectIds, setWorkspaceProjectIds] = useState<string[]>(() => {
     const base = ['p1', 'p2', 'p3', 'p4'];
-    if (initial.intakeProjectId && !base.includes(initial.intakeProjectId)) {
-      return [initial.intakeProjectId, ...base];
+    const targetPid = initial.intakeProjectId || initial.projectParam;
+    if (targetPid && !base.includes(targetPid)) {
+      return [targetPid, ...base];
     }
     return base;
   });
   const [activeProjectId, setActiveProjectId] = useState<string>(
-    initial.intakeProjectId || 'p1'
+    initial.intakeProjectId || initial.projectParam || 'p1'
   );
   const [capitalProviders, setCapitalProviders] =
     useState<CapitalProvider[]>(INITIAL_CAPITAL);
@@ -255,13 +263,9 @@ export default function App() {
   const [engagements, setEngagements] =
     useState<Record<string, Engagement>>(INITIAL_ENGAGEMENTS);
   const [mandate, setMandate] = useState<ProviderMandate>(INITIAL_MANDATE);
-  const [prepStates, setPrepStates] = useState<Record<string, PrepState>>(() => {
-    const out: Record<string, PrepState> = {};
-    Object.values(INITIAL_PROJECTS).forEach((p) => {
-      out[p.id] = buildPrepState(p);
-    });
-    return out;
-  });
+  const [prepStates, setPrepStates] = useState<Record<string, PrepState>>(() =>
+    buildSeedPrepStates()
+  );
   const [consortia, setConsortia] = useState<Record<string, ConsortiumState>>(INITIAL_CONSORTIA);
   const [devProfile, setDevProfile] = useState<DeveloperProfile>(INITIAL_DEV_PROFILE);
   const [showMarketPreview, setShowMarketPreview] = useState<boolean>(false);
@@ -292,96 +296,232 @@ export default function App() {
     setToast(msg);
   };
 
+  const applySeedDefaults = useCallback((preserveNav = false) => {
+    setProjects(INITIAL_PROJECTS);
+    setWorkspaceProjectIds(['p1', 'p2', 'p3', 'p4']);
+    setActiveProjectId('p1');
+    setCapitalProviders(INITIAL_CAPITAL);
+    setEpcContractors(EPC_CONTRACTORS);
+    setEngagements(INITIAL_ENGAGEMENTS);
+    setMandate(INITIAL_MANDATE);
+    setPrepStates(buildSeedPrepStates());
+    setConsortia(INITIAL_CONSORTIA);
+    setDevProfile(INITIAL_DEV_PROFILE);
+    setShowMarketPreview(false);
+    setJurisdiction('za-metro');
+    if (!preserveNav) {
+      setRole('borrower');
+      setActiveTab('overview');
+    }
+  }, []);
+
+  const refreshWorkspacesList = useCallback(async () => {
+    try {
+      const res = await fetch('/api/workspaces');
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        workspaces?: Array<{ workspaceId: string; updatedAt: string }>;
+      };
+      if (Array.isArray(json.workspaces) && json.workspaces.length > 0) {
+        setAvailableWorkspaces(json.workspaces);
+      }
+    } catch {
+      // Ignore network errors on workspace list refresh
+    }
+  }, []);
+
+  const hydrateWorkspace = useCallback(
+    async (wsId: string, respectUrlParams: boolean) => {
+      hydratedRef.current = false;
+      const params =
+        typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const hasUrlRoleOrTab = Boolean(
+        respectUrlParams && (params?.get('role') || params?.get('tab') || params?.get('autostart'))
+      );
+      const hasUrlProject = Boolean(
+        respectUrlParams && (params?.get('intake') || params?.get('project'))
+      );
+
+      applySeedDefaults(hasUrlRoleOrTab);
+
+      try {
+        const res = await fetch(
+          `/api/workspace-state?ws=${encodeURIComponent(wsId)}`,
+          { headers: { 'X-Workspace-Id': wsId } }
+        );
+        const data = res.ok ? await res.json() : null;
+        if (data) {
+          if (
+            !hasUrlRoleOrTab &&
+            (data.role === 'borrower' || data.role === 'provider' || data.role === 'epc')
+          ) {
+            setRole(data.role);
+          }
+          if (typeof data.jurisdiction === 'string' && data.jurisdiction.trim()) {
+            setJurisdiction(data.jurisdiction);
+          }
+          if (
+            data.projects &&
+            typeof data.projects === 'object' &&
+            Object.keys(data.projects).length > 0
+          ) {
+            const mergedProjects = {
+              ...INITIAL_PROJECTS,
+              ...(data.projects as Record<string, Project>),
+            };
+            const mergedPrep = {
+              ...buildSeedPrepStates(),
+              ...((data.prepStates as Record<string, PrepState>) || {}),
+            };
+            Object.values(mergedProjects).forEach((p) => {
+              if (!mergedPrep[p.id]) {
+                mergedPrep[p.id] = buildPrepState(p);
+              }
+            });
+            setProjects(mergedProjects);
+            setPrepStates(mergedPrep);
+          } else if (data.prepStates && typeof data.prepStates === 'object') {
+            setPrepStates((prev) => ({ ...prev, ...data.prepStates }));
+          }
+          if (Array.isArray(data.workspaceProjectIds) && data.workspaceProjectIds.length > 0) {
+            setWorkspaceProjectIds(data.workspaceProjectIds);
+          }
+          if (!hasUrlProject && typeof data.activeProjectId === 'string' && data.activeProjectId.trim()) {
+            setActiveProjectId(data.activeProjectId);
+          }
+          if (
+            data.engagements &&
+            typeof data.engagements === 'object' &&
+            Object.keys(data.engagements).length > 0
+          ) {
+            setEngagements({ ...INITIAL_ENGAGEMENTS, ...data.engagements });
+          }
+          if (data.mandate && typeof data.mandate === 'object') {
+            setMandate((prev) => ({ ...prev, ...data.mandate }));
+          }
+          if (data.consortia && typeof data.consortia === 'object') {
+            setConsortia((prev) => ({ ...prev, ...data.consortia }));
+          }
+          if (data.devProfile && typeof data.devProfile === 'object') {
+            setDevProfile((prev) => ({ ...prev, ...data.devProfile }));
+          }
+          if (typeof data.showMarketPreview === 'boolean') {
+            setShowMarketPreview(data.showMarketPreview);
+          }
+          if (Array.isArray(data.capitalProviders) && data.capitalProviders.length > 0) {
+            const customOnly = (data.capitalProviders as CapitalProvider[]).filter(
+              (c) => !INITIAL_CAPITAL_IDS.has(c.id)
+            );
+            if (customOnly.length > 0) {
+              setCapitalProviders([...customOnly, ...INITIAL_CAPITAL]);
+            }
+          }
+          if (Array.isArray(data.epcContractors) && data.epcContractors.length > 0) {
+            const customEpcs = (data.epcContractors as EpcContractor[]).filter(
+              (e) => !INITIAL_EPC_IDS.has(e.id)
+            );
+            if (customEpcs.length > 0) {
+              setEpcContractors([...customEpcs, ...EPC_CONTRACTORS]);
+            }
+          }
+        }
+      } catch {
+        // Non-blocking fallback to in-memory seed data
+      } finally {
+        hydratedRef.current = true;
+      }
+    },
+    [applySeedDefaults]
+  );
+
   // Hydrate persistent multi-tenant workspace state from Express backend on mount
   useEffect(() => {
-    let active = true;
-    const params =
-      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const hasUrlRoleOrTab = Boolean(
-      params?.get('role') || params?.get('tab') || params?.get('autostart')
-    );
-
-    fetch('/api/workspace-state')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (!hasUrlRoleOrTab && (data.role === 'borrower' || data.role === 'provider' || data.role === 'epc')) {
-          setRole(data.role);
-        }
-        if (typeof data.jurisdiction === 'string' && data.jurisdiction.trim()) {
-          setJurisdiction(data.jurisdiction);
-        }
-        if (data.projects && typeof data.projects === 'object' && Object.keys(data.projects).length > 0) {
-          setProjects((prev) => {
-            const merged = { ...prev, ...(data.projects as Record<string, Project>) };
-            setPrepStates((prevPrep) => {
-              const nextPrep = {
-                ...prevPrep,
-                ...((data.prepStates as Record<string, PrepState>) || {}),
-              };
-              Object.values(merged).forEach((p) => {
-                if (!nextPrep[p.id]) {
-                  nextPrep[p.id] = buildPrepState(p);
-                }
-              });
-              return nextPrep;
-            });
-            return merged;
-          });
-        } else if (data.prepStates && typeof data.prepStates === 'object') {
-          setPrepStates((prev) => ({ ...prev, ...data.prepStates }));
-        }
-        if (Array.isArray(data.workspaceProjectIds) && data.workspaceProjectIds.length > 0) {
-          setWorkspaceProjectIds(data.workspaceProjectIds);
-        }
-        if (typeof data.activeProjectId === 'string' && data.activeProjectId.trim()) {
-          setActiveProjectId(data.activeProjectId);
-        }
-        if (data.engagements && typeof data.engagements === 'object' && Object.keys(data.engagements).length > 0) {
-          setEngagements((prev) => ({ ...prev, ...data.engagements }));
-        }
-        if (data.mandate && typeof data.mandate === 'object') {
-          setMandate((prev) => ({ ...prev, ...data.mandate }));
-        }
-        if (data.consortia && typeof data.consortia === 'object') {
-          setConsortia((prev) => ({ ...prev, ...data.consortia }));
-        }
-        if (data.devProfile && typeof data.devProfile === 'object') {
-          setDevProfile((prev) => ({ ...prev, ...data.devProfile }));
-        }
-        if (typeof data.showMarketPreview === 'boolean') {
-          setShowMarketPreview(data.showMarketPreview);
-        }
-        if (Array.isArray(data.capitalProviders) && data.capitalProviders.length > 0) {
-          const customOnly = (data.capitalProviders as CapitalProvider[]).filter(
-            (c) => !INITIAL_CAPITAL_IDS.has(c.id)
-          );
-          if (customOnly.length > 0) {
-            setCapitalProviders([...customOnly, ...INITIAL_CAPITAL]);
-          }
-        }
-        if (Array.isArray(data.epcContractors) && data.epcContractors.length > 0) {
-          const customEpcs = (data.epcContractors as EpcContractor[]).filter(
-            (e) => !INITIAL_EPC_IDS.has(e.id)
-          );
-          if (customEpcs.length > 0) {
-            setEpcContractors([...customEpcs, ...EPC_CONTRACTORS]);
-          }
-        }
-      })
-      .catch(() => {
-        // Non-blocking fallback to in-memory seed data
-      })
-      .finally(() => {
-        if (active) {
-          hydratedRef.current = true;
-        }
-      });
-
-    return () => {
-      active = false;
-    };
+    void refreshWorkspacesList();
+    void hydrateWorkspace(workspaceId, true);
+    // Only run initial mount hydration against starting workspaceId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep workspaceId persisted in URL query string and localStorage for bookmarking/reloads
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('ci_workspace_id', workspaceId);
+    } catch {
+      // Ignore storage errors
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('ws', workspaceId);
+    url.searchParams.set('role', role);
+    url.searchParams.set('tab', activeTab);
+    if (activeProjectId) {
+      url.searchParams.set('project', activeProjectId);
+    }
+    window.history.replaceState({}, '', `${url.pathname}?${url.searchParams.toString()}`);
+  }, [workspaceId, role, activeTab, activeProjectId]);
+
+  const handleSwitchWorkspace = async (nextWsId: string) => {
+    if (!WORKSPACE_ID_RE.test(nextWsId) || nextWsId === workspaceId) return;
+    setWorkspaceId(nextWsId);
+    await hydrateWorkspace(nextWsId, false);
+    await refreshWorkspacesList();
+    showToast(`Switched to isolated workspace "${nextWsId}".`);
+  };
+
+  const handleCreateWorkspace = async (newWsId: string) => {
+    if (!WORKSPACE_ID_RE.test(newWsId)) {
+      showToast('Invalid workspace ID. Use 3-48 letters, numbers, hyphens, or underscores.');
+      return;
+    }
+    hydratedRef.current = false;
+    setWorkspaceId(newWsId);
+    applySeedDefaults(true);
+    try {
+      await fetch(`/api/workspace-state?ws=${encodeURIComponent(newWsId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Workspace-Id': newWsId,
+        },
+        body: JSON.stringify({
+          workspaceId: newWsId,
+          role,
+          jurisdiction: 'za-metro',
+          activeProjectId: 'p1',
+          workspaceProjectIds: ['p1', 'p2', 'p3', 'p4'],
+          projects: INITIAL_PROJECTS,
+          engagements: INITIAL_ENGAGEMENTS,
+          mandate: INITIAL_MANDATE,
+          prepStates: buildSeedPrepStates(),
+          consortia: INITIAL_CONSORTIA,
+          devProfile: INITIAL_DEV_PROFILE,
+          showMarketPreview: false,
+          capitalProviders: [],
+          epcContractors: [],
+        }),
+      });
+    } finally {
+      hydratedRef.current = true;
+    }
+    await refreshWorkspacesList();
+    showToast(`Created and activated new workspace "${newWsId}".`);
+  };
+
+  const handleResetWorkspace = async () => {
+    hydratedRef.current = false;
+    try {
+      await fetch(`/api/workspace-state?ws=${encodeURIComponent(workspaceId)}`, {
+        method: 'DELETE',
+        headers: { 'X-Workspace-Id': workspaceId },
+      });
+    } catch {
+      // Proceed with local seed reset
+    }
+    applySeedDefaults(true);
+    hydratedRef.current = true;
+    await refreshWorkspacesList();
+    showToast(`Reset workspace "${workspaceId}" to seed defaults.`);
+  };
 
   // Debounced background save whenever persisted workspace state mutates
   useEffect(() => {
@@ -389,10 +529,14 @@ export default function App() {
     const customProviders = capitalProviders.filter((c) => !INITIAL_CAPITAL_IDS.has(c.id));
     const customEpcs = epcContractors.filter((e) => !INITIAL_EPC_IDS.has(e.id));
     const timer = window.setTimeout(() => {
-      void fetch('/api/workspace-state', {
+      void fetch(`/api/workspace-state?ws=${encodeURIComponent(workspaceId)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Workspace-Id': workspaceId,
+        },
         body: JSON.stringify({
+          workspaceId,
           role,
           jurisdiction,
           activeProjectId,
@@ -412,6 +556,7 @@ export default function App() {
 
     return () => window.clearTimeout(timer);
   }, [
+    workspaceId,
     role,
     jurisdiction,
     activeProjectId,
@@ -506,7 +651,8 @@ export default function App() {
   };
 
   const handleCreateProjectFromWizard = (payload: IntakeWizardSubmitPayload) => {
-    const id = `p${Object.keys(projects).length + 1}`;
+    const today = formatTodayIso();
+    const id = `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
     const jKey = payload.jurisdictionKey || jurisdiction;
     const jSpec = getJurisdiction(jKey);
     const jurisdictionLabel =
@@ -527,7 +673,7 @@ export default function App() {
       stage: payload.stage,
       capex: payload.capexM * 1e6,
       currency: payload.currency || jSpec.ccy || 'USD',
-      updated: '2026-11-24',
+      updated: today,
       readiness: payload.readiness,
       desc: payload.desc,
       authorityName: payload.cojEntity || sponsorName,
@@ -556,7 +702,7 @@ export default function App() {
         ...prev,
         [roomKey]: {
           status: 'interest',
-          date: '2026-11-24',
+          date: today,
           pid: id,
           partyId: 'c13',
           partyKind: 'capital',
@@ -566,7 +712,7 @@ export default function App() {
           qaLog: [],
           auditTrail: [
             {
-              date: '2026-11-24',
+              date: today,
               event: `Project originated via Borrower Intake Wizard (${payload.uploadedDocs.length} uploaded doc(s))`,
             },
           ],
@@ -643,7 +789,7 @@ export default function App() {
       stage: payload.stage,
       capex: payload.capex,
       currency: payload.currency,
-      updated: '2026-11-24',
+      updated: formatTodayIso(),
       readiness: payload.readiness,
       desc: payload.desc,
       authorityName: payload.authorityName,
@@ -920,7 +1066,7 @@ export default function App() {
       confidence: 'mandate',
       legal: D.legal,
       source: 'User-submitted — pending verification',
-      verified: '2026-11-24',
+      verified: formatTodayIso(),
       geographies: geos.length ? geos : ['Africa'],
     };
 
@@ -942,6 +1088,7 @@ export default function App() {
     note: string
   ) => {
     if (!engageTarget) return;
+    const today = formatTodayIso();
     const isEpcBid = engageTarget.type === 'epc' || (engageTarget.type === 'project' && role === 'epc');
     const matchedEpc = isEpcBid
       ? epcContractors.find((e) =>
@@ -979,7 +1126,7 @@ export default function App() {
         [key]: {
           ...existing,
           status: nextStatus,
-          date: '2026-11-24',
+          date: today,
           pid,
           partyId,
           partyKind: isEpcBid ? 'developer' : 'capital',
@@ -993,7 +1140,7 @@ export default function App() {
           qaLog: existing?.qaLog || [],
           auditTrail: [
             ...(existing?.auditTrail || []),
-            { date: '2026-11-24', event: `${label} (${engageTarget.name})` },
+            { date: today, event: `${label} (${engageTarget.name})` },
           ],
         },
       };
@@ -1018,76 +1165,69 @@ export default function App() {
     };
 
     const hashPayload = {
-      key,
       docKind: record.docKind,
       referenceCode: record.referenceCode,
       signatory: record.signatory,
       counterpartyRep: record.counterpartyRep,
       governingLaw: record.governingLaw,
       executedAt: record.executedAt,
+      contentDigest: '',
     };
 
-    const applyRecord = (digest: string) => {
-      const stampedRecord: ExecutedDocRecord = { ...record, auditHash: digest };
-      setEngagements((prev) => {
-        const existing = prev[key];
-        if (!existing) return prev;
-        const updatedStatus = nextStatus || existing.status;
-        const eventText = `${record.title} (${record.referenceCode}) executed by ${record.signatory} · SHA-256 ${digest.slice(0, 12)}…`;
-        return {
-          ...prev,
-          [key]: {
-            ...existing,
-            status: updatedStatus,
-            date: record.executedAt,
-            executedDocs: {
-              ...(existing.executedDocs || {}),
-              [record.docKind]: stampedRecord,
-            },
-            auditTrail: [
-              ...(existing.auditTrail || []),
-              { date: record.executedAt, event: eventText },
-            ],
+    const digest = computeCanonicalAuditHash(hashPayload);
+    const stampedRecord: ExecutedDocRecord = { ...record, auditHash: digest };
+
+    setEngagements((prev) => {
+      const existing = prev[key];
+      if (!existing) return prev;
+      const updatedStatus = nextStatus || existing.status;
+      const eventText = `${record.title} (${record.referenceCode}) executed by ${record.signatory} · ${digest.slice(0, 19)}…`;
+      return {
+        ...prev,
+        [key]: {
+          ...existing,
+          status: updatedStatus,
+          date: record.executedAt,
+          executedDocs: {
+            ...(existing.executedDocs || {}),
+            [record.docKind]: stampedRecord,
           },
-        };
-      });
-    };
+          auditTrail: [
+            ...(existing.auditTrail || []),
+            { date: record.executedAt, event: eventText },
+          ],
+        },
+      };
+    });
 
-    void (async () => {
-      const fallbackDigest = await computeClientAuditHash(hashPayload);
-      applyRecord(fallbackDigest);
-      try {
-        const res = await fetch('/api/audit/hash-document', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(hashPayload),
-        });
-        if (res.ok) {
-          const data: { sha256?: string } = await res.json();
-          if (data.sha256 && data.sha256 !== fallbackDigest) {
-            setEngagements((prev) => {
-              const existing = prev[key];
-              if (!existing?.executedDocs?.[record.docKind]) return prev;
-              return {
-                ...prev,
-                [key]: {
-                  ...existing,
-                  executedDocs: {
-                    ...existing.executedDocs,
-                    [record.docKind]: {
-                      ...existing.executedDocs[record.docKind]!,
-                      auditHash: data.sha256,
-                    },
+    void fetch('/api/audit/hash-document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(hashPayload),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { sha256?: string } | null) => {
+        if (data?.sha256 && data.sha256 !== digest) {
+          setEngagements((prev) => {
+            const existing = prev[key];
+            if (!existing?.executedDocs?.[record.docKind]) return prev;
+            return {
+              ...prev,
+              [key]: {
+                ...existing,
+                executedDocs: {
+                  ...existing.executedDocs,
+                  [record.docKind]: {
+                    ...existing.executedDocs[record.docKind]!,
+                    auditHash: data.sha256,
                   },
                 },
-              };
-            });
-          }
+              },
+            };
+          });
         }
-      } catch {
-        // Fallback client digest already recorded
-      }
-    })();
+      })
+      .catch(() => {});
 
     if (nextStatus) {
       showToast(`${labels[nextStatus]} (${record.referenceCode})`);
@@ -1116,7 +1256,7 @@ export default function App() {
       stage: 'structuring',
       capex: Math.round(pool.totalPoolUsdM * 1e6),
       currency: 'USD',
-      updated: '2026-11-24',
+      updated: formatTodayIso(),
       readiness: Math.min(92, Math.max(45, pool.averageReadiness + 10)),
       authorityName: `Pooled Municipal SPV · ${selectedProjects.map((p) => p.authorityName || p.name).join(' + ')}`,
       financingGap: `Structure ${pool.firstLossGuaranteePct}% GuarantCo/ATIDI first-loss credit wrap to lock -${pool.couponCompressionBps} bps coupon compression ($${pool.projectedAnnualDebtSavingsUsdM.toFixed(2)}m/yr annual debt savings).`,
@@ -1155,6 +1295,7 @@ export default function App() {
     epcId: string,
     epcName: string
   ) => {
+    const today = formatTodayIso();
     setEngagements((prev) => {
       const existing = prev[key];
       if (!existing) return prev;
@@ -1167,7 +1308,7 @@ export default function App() {
           auditTrail: [
             ...(existing.auditTrail || []),
             {
-              date: '2026-11-24',
+              date: today,
               event: `Consortium Lead Developer / EPC assigned: ${epcName}`,
             },
           ],
@@ -1181,6 +1322,7 @@ export default function App() {
     key: string,
     doc: { folder: string; name: string }
   ) => {
+    const today = formatTodayIso();
     const roleName =
       role === 'borrower'
         ? 'Borrower PMO'
@@ -1206,8 +1348,8 @@ export default function App() {
           auditTrail: [
             ...(existing.auditTrail || []),
             {
-              date: '2026-11-24',
-              event: `Common Data Room upload (${doc.folder}/${doc.name}) by ${roleName}`,
+              date: today,
+              event: `Common Data Room entry (${doc.folder}/${doc.name}) by ${roleName}`,
             },
           ],
         },
@@ -1216,7 +1358,154 @@ export default function App() {
     showToast(`Registered "${doc.name}" in shared Common Data Room.`);
   };
 
+  const handleUploadDataRoomFile = async (
+    key: string,
+    folder: string,
+    file: File
+  ) => {
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Upload failed: maximum file size is 2 MB per document.');
+      return;
+    }
+    const today = formatTodayIso();
+    const roleName =
+      role === 'borrower'
+        ? 'Borrower PMO'
+        : role === 'epc'
+          ? 'EPC Consortium'
+          : mandate.institution;
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      const contentBase64 = window.btoa(binary);
+      const res = await fetch(
+        `/api/workspace-docs?ws=${encodeURIComponent(workspaceId)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Workspace-Id': workspaceId,
+          },
+          body: JSON.stringify({
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            contentBase64,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Failed to upload document.');
+      }
+
+      setEngagements((prev) => {
+        const existing = prev[key];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [key]: {
+            ...existing,
+            customDataRoomDocs: [
+              ...(existing.customDataRoomDocs || []),
+              {
+                folder,
+                name: json.name || file.name,
+                uploadedBy: roleName,
+                status: 'SHA-256 Verified',
+                docId: json.docId,
+                sha256: json.sha256,
+                sizeBytes: json.sizeBytes,
+                downloadUrl: json.downloadUrl,
+              },
+            ],
+            auditTrail: [
+              ...(existing.auditTrail || []),
+              {
+                date: today,
+                event: `Uploaded file "${json.name || file.name}" (${folder}) · sha256:${String(json.sha256 || '').slice(0, 12)}…`,
+              },
+            ],
+          },
+        };
+      });
+      showToast(`Uploaded "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB) to encrypted Deal Room storage.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to upload document.');
+    }
+  };
+
+  const handleLoadStarterPack = (key: string) => {
+    const today = formatTodayIso();
+    const eng = engagements[key];
+    const pid = eng?.pid || key.split('-')[0];
+    const proj = projects[pid];
+    const jur = (proj?.jurisdiction || '').toLowerCase();
+    const prefix = jur.includes('kenya')
+      ? 'Kenya-PPP2021'
+      : jur.includes('nigeria')
+        ? 'Nigeria-ICRC'
+        : jur.includes('nepal')
+          ? 'Nepal-IBN'
+          : jur.includes('india')
+            ? 'India-DEA'
+            : jur.includes('senegal') || jur.includes('drc') || jur.includes('ohada')
+              ? 'OHADA-PPP'
+              : 'ZA-MFMA';
+
+    const starterDocs = [
+      {
+        folder: '01-Mandate & Legal',
+        name: `${prefix}-Statutory-Borrowing-Authority-Resolution.pdf`,
+        uploadedBy: 'Borrower PMO',
+        status: 'Starter Template',
+      },
+      {
+        folder: '02-Technical & EPC',
+        name: `${prefix}-FIDIC-Silver-EPC-Feasibility-Summary.pdf`,
+        uploadedBy: 'Chief Engineer',
+        status: 'Starter Template',
+      },
+      {
+        folder: '03-Financial',
+        name: `${prefix}-RingFenced-Escrow-DSCR-Model.xlsx`,
+        uploadedBy: 'Municipal Treasury',
+        status: 'Starter Template',
+      },
+      {
+        folder: '04-E&S',
+        name: `${prefix}-IFC-PerfStandards-ESIA-Clearance.pdf`,
+        uploadedBy: 'E&S Officer',
+        status: 'Starter Template',
+      },
+    ];
+
+    setEngagements((prev) => {
+      const existing = prev[key];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [key]: {
+          ...existing,
+          customDataRoomDocs: [...(existing.customDataRoomDocs || []), ...starterDocs],
+          auditTrail: [
+            ...(existing.auditTrail || []),
+            {
+              date: today,
+              event: `Loaded 4-document ${prefix} regional Common Data Room starter index`,
+            },
+          ],
+        },
+      };
+    });
+    showToast(`Loaded 4 regional starter files (${prefix}) into Common Data Room.`);
+  };
+
   const handleInviteEpcFromDirectory = (epc: EpcContractor) => {
+    const today = formatTodayIso();
     const targetEntry =
       Object.entries(engagements).find(
         ([k, eng]) => eng.status !== 'none' && k.startsWith(`${activeProjectId}-`)
@@ -1233,14 +1522,18 @@ export default function App() {
       ...prev,
       [newKey]: {
         status: 'interest',
-        date: '2026-11-24',
+        date: today,
+        pid: activeProjectId,
+        partyId: 'c13',
+        partyKind: 'capital',
+        initiator: 'owner',
         note: `Consortium transaction room opened with ${epc.name}`,
         epcPartnerId: epc.id,
         epcPartnerName: epc.name,
         qaLog: [],
         auditTrail: [
           {
-            date: '2026-11-24',
+            date: today,
             event: `Deal room initialized with EPC consortium partner ${epc.name}`,
           },
         ],
@@ -1251,6 +1544,7 @@ export default function App() {
   };
 
   const handlePostDealMessage = (key: string, text: string) => {
+    const today = formatTodayIso();
     setEngagements((prev) => {
       const existing = prev[key];
       if (!existing) return prev;
@@ -1270,7 +1564,7 @@ export default function App() {
               id: `msg-${Date.now()}`,
               author,
               authorRole: role,
-              date: '2026-11-24',
+              date: today,
               text,
             },
           ],
@@ -1302,6 +1596,11 @@ export default function App() {
         onChangeRole={handleChangeRole}
         jurisdiction={jurisdiction}
         onChangeJurisdiction={setJurisdiction}
+        workspaceId={workspaceId}
+        availableWorkspaces={availableWorkspaces}
+        onSwitchWorkspace={(id) => void handleSwitchWorkspace(id)}
+        onCreateWorkspace={(id) => void handleCreateWorkspace(id)}
+        onResetWorkspace={() => void handleResetWorkspace()}
         onOpenTutorial={() => setTutorialOpen(true)}
       />
 
@@ -1490,6 +1789,8 @@ export default function App() {
             onPostMessage={handlePostDealMessage}
             onAssignEpcPartner={handleAssignDealRoomEpc}
             onAddDataRoomDoc={handleAddDataRoomDoc}
+            onUploadDataRoomFile={handleUploadDataRoomFile}
+            onLoadStarterPack={handleLoadStarterPack}
           />
         )}
 

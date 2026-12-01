@@ -18,6 +18,7 @@ import { computeScenarioExtended, fmtM } from '../utils/finance';
 import { scenarioFor, scenarioLegal } from '../utils/prepEngine';
 import { buildScenarioStructureDetail } from '../utils/projectBrief';
 import { evaluateWizardScenario } from '../utils/strategyEngine';
+import { formatTodayIso } from '../utils/auditHash';
 import { EvidenceText, SectionHeader } from './SharedUI';
 
 const TRANCHE_BAR_COLORS = [
@@ -205,7 +206,7 @@ export function ScenariosView({
       stage: 'structuring',
       capex: wizCapexM * 1e6,
       currency: wizCurrency || J.ccy || 'ZAR',
-      updated: '2026-11-24',
+      updated: formatTodayIso(),
       readiness: 68,
       desc: 'Analytical benchmark structure',
       stages: [],

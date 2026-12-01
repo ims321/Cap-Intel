@@ -330,6 +330,10 @@ export const COUNTRY_SPECS: Record<CountryIso3, CountryStaticSpec> = {
 
 export const SUPPORTED_COUNTRY_ISO3 = new Set<string>(Object.keys(COUNTRY_SPECS));
 
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
 interface CacheEntry<T> {
   expiresAt: number;
   data?: T;
@@ -337,6 +341,39 @@ interface CacheEntry<T> {
 }
 
 const cacheStore = new Map<string, CacheEntry<unknown>>();
+const DISK_CACHE_DIR = path.resolve(process.cwd(), '.data', 'cache');
+
+async function readDiskCache<T>(key: string): Promise<{ expiresAt: number; data: T } | null> {
+  const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const filePath = path.join(DISK_CACHE_DIR, `${safeKey}.json`);
+  try {
+    const raw = await fs.readFile(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as { expiresAt: number; data?: T };
+    if (parsed && parsed.data !== undefined) {
+      return { expiresAt: Number(parsed.expiresAt) || 0, data: parsed.data };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeDiskCache<T>(key: string, data: T, ttlMs: number): Promise<void> {
+  const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const filePath = path.join(DISK_CACHE_DIR, `${safeKey}.json`);
+  const tmpPath = `${filePath}.${crypto.randomUUID()}.tmp`;
+  try {
+    await fs.mkdir(DISK_CACHE_DIR, { recursive: true });
+    await fs.writeFile(
+      tmpPath,
+      JSON.stringify({ expiresAt: Date.now() + ttlMs, data }),
+      'utf8'
+    );
+    await fs.rename(tmpPath, filePath);
+  } catch {
+    // Non-fatal disk cache write error
+  }
+}
 
 async function withCache<T>(
   key: string,
@@ -352,17 +389,33 @@ async function withCache<T>(
     return existing.inFlight;
   }
 
+  const disk = await readDiskCache<T>(key);
+  if (disk && disk.expiresAt > now) {
+    cacheStore.set(key, { data: disk.data, expiresAt: disk.expiresAt });
+    return disk.data;
+  }
+
   const promise = loader()
-    .then((data) => {
+    .then(async (data) => {
       cacheStore.set(key, { data, expiresAt: Date.now() + ttlMs });
+      await writeDiskCache(key, data, ttlMs);
       return data;
     })
     .catch((err) => {
+      // Stale-while-error resilience: fall back to last cached snapshot on transient API failure
+      if (existing?.data !== undefined) {
+        cacheStore.set(key, { data: existing.data, expiresAt: Date.now() + 60_000 });
+        return existing.data;
+      }
+      if (disk?.data !== undefined) {
+        cacheStore.set(key, { data: disk.data, expiresAt: Date.now() + 60_000 });
+        return disk.data;
+      }
       cacheStore.delete(key);
       throw err;
     });
 
-  cacheStore.set(key, { expiresAt: 0, inFlight: promise });
+  cacheStore.set(key, { data: existing?.data ?? disk?.data, expiresAt: 0, inFlight: promise });
   return promise;
 }
 

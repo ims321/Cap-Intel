@@ -241,3 +241,172 @@ export function generateProjectBriefPdf(
 
   doc.save(`${brief.referenceCode.toLowerCase()}-executive-brief.pdf`);
 }
+
+export function generateDealDocumentPdf(params: {
+  title: string;
+  subtitle: string;
+  referenceCode: string;
+  marketRegion: string;
+  precedentBenchmark: string;
+  governingLaw: string;
+  dateStr: string;
+  signatory: string;
+  signatoryTitle: string;
+  counterpartyRep: string;
+  providerName: string;
+  jurisdiction: string;
+  clauses: Array<{ heading: string; body: string }>;
+  checklist: string[];
+}): void {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 15;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 14;
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > pageHeight - 16) {
+      pdf.addPage();
+      y = 16;
+    }
+  };
+
+  // Cover Header Banner
+  pdf.setFillColor(10, 20, 36);
+  pdf.rect(0, 0, pageWidth, 38, 'F');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(45, 212, 191);
+  pdf.text(
+    cleanText(`CAPITAL INTELLIGENCE  |  ${params.referenceCode}  |  DATED ${params.dateStr}`),
+    margin,
+    10
+  );
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13.5);
+  pdf.setTextColor(248, 250, 252);
+  const titleLines = pdf.splitTextToSize(cleanText(params.title), contentWidth);
+  pdf.text(titleLines.slice(0, 2), margin, 17);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(203, 213, 225);
+  const subLines = pdf.splitTextToSize(cleanText(params.subtitle), contentWidth);
+  pdf.text(subLines.slice(0, 1), margin, 32);
+
+  y = 44;
+
+  // Metadata Box
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(margin, y, contentWidth, 24, 1.5, 1.5, 'FD');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(cleanText(`MARKET PRECEDENT: ${params.marketRegion}`), margin + 3, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  const benchLines = pdf.splitTextToSize(
+    cleanText(`Benchmark Basis: ${params.precedentBenchmark}`),
+    contentWidth - 6
+  );
+  pdf.text(benchLines.slice(0, 2), margin + 3, y + 10.5);
+  const lawLines = pdf.splitTextToSize(
+    cleanText(`Governing Law: ${params.governingLaw}  |  Authority: ${params.jurisdiction}`),
+    contentWidth - 6
+  );
+  pdf.text(lawLines.slice(0, 1), margin + 3, y + 20);
+  y += 30;
+
+  // Articles & Substantive Clauses
+  params.clauses.forEach((clause) => {
+    ensureSpace(18);
+    pdf.setFillColor(240, 249, 255);
+    pdf.rect(margin, y, contentWidth, 6.8, 'F');
+    pdf.setDrawColor(13, 148, 136);
+    pdf.setLineWidth(0.6);
+    pdf.line(margin, y, margin, y + 6.8);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(cleanText(clause.heading), margin + 3, y + 4.7);
+    y += 10;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(9);
+    pdf.setTextColor(30, 41, 59);
+    const bodyLines = pdf.splitTextToSize(cleanText(clause.body), contentWidth);
+    const lineH = 4.2;
+    for (let idx = 0; idx < bodyLines.length; idx += 1) {
+      ensureSpace(lineH + 2);
+      pdf.text(bodyLines[idx], margin, y);
+      y += lineH;
+    }
+    y += 3.5;
+  });
+
+  // Verification Checklist
+  ensureSpace(22);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(15, 118, 110);
+  pdf.text('INSTITUTIONAL VERIFICATION & BANKABILITY GATES', margin, y);
+  y += 5;
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.2);
+  pdf.setTextColor(51, 65, 85);
+  params.checklist.forEach((item) => {
+    const lines = pdf.splitTextToSize(cleanText(`* ${item}`), contentWidth - 2);
+    ensureSpace(lines.length * 4 + 2);
+    pdf.text(lines, margin + 2, y);
+    y += lines.length * 4 + 1;
+  });
+  y += 4;
+
+  // Signatures Block
+  ensureSpace(28);
+  pdf.setDrawColor(203, 213, 225);
+  pdf.line(margin, y, margin + contentWidth, y);
+  y += 6;
+  const colW = (contentWidth - 6) / 2;
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('FOR PROJECT AUTHORITY / BORROWER:', margin, y);
+  pdf.text(`FOR COUNTERPARTY (${cleanText(params.providerName)}):`, margin + colW + 6, y);
+  y += 5;
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.text(cleanText(params.signatory || '[Pending Signature]'), margin, y);
+  pdf.text(cleanText(params.counterpartyRep || params.providerName), margin + colW + 6, y);
+  y += 4.5;
+  pdf.setFontSize(8);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(cleanText(params.signatoryTitle), margin, y);
+  pdf.text(cleanText(`Executed Date: ${params.dateStr}`), margin + colW + 6, y);
+
+  // Page Footers
+  const totalPages = pdf.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i += 1) {
+    pdf.setPage(i);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(
+      cleanText(
+        `Capital Intelligence Platform | ${params.referenceCode} | Precedent Draft (Verify with Local Transaction Counsel)`
+      ),
+      margin,
+      pageHeight - 8
+    );
+    pdf.text(`Page ${i} of ${totalPages}`, pageWidth - margin, pageHeight - 8, {
+      align: 'right',
+    });
+  }
+
+  pdf.save(`${params.referenceCode.toLowerCase()}.pdf`);
+}
+

@@ -147,7 +147,7 @@ export function CountryTierPicker({
         aria-expanded={open}
         aria-label="Select country and government tier jurisdiction"
         className={`flex w-full items-center justify-between gap-2 rounded-lg border border-white/12 bg-[#0d1728] text-left transition-colors hover:border-teal-400/45 ${
-          compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-xs'
+          compact ? 'max-w-[225px] px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-xs'
         }`}
       >
         <div className="min-w-0 flex-1 truncate">
@@ -167,7 +167,9 @@ export function CountryTierPicker({
         <div
           role="dialog"
           aria-label="Search global jurisdictions"
-          className="absolute left-0 right-0 z-50 mt-1.5 min-w-[290px] max-w-[440px] overflow-hidden rounded-xl border border-white/15 bg-[#091322] shadow-2xl backdrop-blur-xl"
+          className={`absolute z-50 mt-1.5 w-[340px] max-w-[92vw] overflow-hidden rounded-xl border border-white/15 bg-[#091322] shadow-2xl backdrop-blur-xl ${
+            compact ? 'right-0' : 'left-0 right-0 sm:w-full sm:max-w-[440px]'
+          }`}
         >
           <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />

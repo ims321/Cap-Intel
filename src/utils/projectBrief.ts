@@ -11,6 +11,7 @@ import type {
   Project,
   ProjectGap,
 } from '../types/capital';
+import { formatTodayIso } from './auditHash';
 import { getCurrencySymbol } from './currencies';
 import { annuity, computeScenario, fmtM, scoreMatch } from './finance';
 import { computeProjectImpact, type ProjectImpactProjection } from './impact';
@@ -324,7 +325,7 @@ export function buildProjectBrief(
 
   return {
     referenceCode,
-    generatedDate: '2026-11-23',
+    generatedDate: formatTodayIso(),
     classification: project.sourceCategory
       ? `${project.sourceCategory} · ${project.rec || 'Continental'}`
       : 'Municipal / Sub-Sovereign Structured Mandate',

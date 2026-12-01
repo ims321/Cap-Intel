@@ -16,6 +16,7 @@ import type {
   StageKey,
   TabId,
 } from '../types/capital';
+import { formatTodayIso } from '../utils/auditHash';
 import { hashFileOrText } from '../utils/fileHash';
 import { EvidenceText, SectionHeader } from './SharedUI';
 
@@ -164,7 +165,7 @@ export function OnboardingKycView({
         capLegal.trim() ||
         `Regulated under ${capRegulator.trim()} · MFMA / Sovereign counterparty KYC cleared`,
       source: `Self-Onboarded & KYC Verified (${capRegNo.trim()})`,
-      verified: '2026-11-24',
+      verified: formatTodayIso(),
       geographies: capGeos
         .split(',')
         .map((s) => s.trim())
@@ -181,7 +182,7 @@ export function OnboardingKycView({
         amlDocHash: docHash,
         contactEmail: capEmail.trim(),
         onboardedByUser: true,
-        onboardedAt: '2026-11-24',
+        onboardedAt: formatTodayIso(),
       },
     };
 
@@ -259,7 +260,7 @@ export function OnboardingKycView({
         amlDocHash: docHash,
         contactEmail: epcEmail.trim(),
         onboardedByUser: true,
-        onboardedAt: '2026-11-24',
+        onboardedAt: formatTodayIso(),
       },
     };
 

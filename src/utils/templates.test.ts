@@ -18,7 +18,11 @@ import {
   filterOfficialPipelines,
   generateDealDocument,
   matchesOverlookedSegment,
+  resolveMarketPrecedentProfile,
 } from './templates';
+import { computeCanonicalAuditHash } from './auditHash';
+import { computeDocumentAuditHash, sanitizeWorkspaceId } from '../../server/stateStore';
+import type { DealDocumentKind, Project } from '../types/capital';
 
 test('generateDealDocument populates jurisdiction-specific NDA, Term Sheet, and Close Memo', () => {
   const proj = INITIAL_PROJECTS.p1;
@@ -232,4 +236,81 @@ test('buildCapitalGuidePayload supplies full app context including scenarios, le
   assert.ok(payload.platformGuideSummary.includes('Publication Gate'));
   assert.ok(payload.platformGuideSummary.includes('Consortium Builder'));
 });
+
+test('regional market-precedent templates produce multi-article, jurisdiction-tailored documents across all 7 markets', () => {
+  const prov = INITIAL_CAPITAL.find((c) => c.id === 'c1')!;
+  const baseProj = INITIAL_PROJECTS.p1;
+
+  const regionalFixtures: Array<{
+    jurisdiction: string;
+    expectedRegion: string;
+    expectedMarker: RegExp;
+  }> = [
+    { jurisdiction: 'South Africa — Metro', expectedRegion: 'south_africa', expectedMarker: /(TR16|JIBAR|MFMA)/i },
+    { jurisdiction: 'Kenya — County', expectedRegion: 'kenya', expectedMarker: /(PPP Act No\. 14 of 2021|KPLC|NCIA)/i },
+    { jurisdiction: 'Nigeria — State', expectedRegion: 'nigeria', expectedMarker: /(ICRC|InfraCredit|ISPO)/i },
+    { jurisdiction: 'Nepal — Provincial / Palika', expectedRegion: 'nepal', expectedMarker: /(IBN|FITTA 2075|LGOA 2074)/i },
+    { jurisdiction: 'India — State / Urban', expectedRegion: 'india', expectedMarker: /(DEA MCA|SEBI|Viability Gap)/i },
+    { jurisdiction: 'Senegal — National', expectedRegion: 'ohada_francophone', expectedMarker: /(OHADA|BCEAO|Accord Direct)/i },
+    { jurisdiction: 'Brazil — State / Federal', expectedRegion: 'global_multilateral', expectedMarker: /(LMA|FIDIC|Equatorial)/i },
+  ];
+
+  const docKinds: DealDocumentKind[] = ['nda', 'rfi', 'termsheet', 'ppa_offtake', 'epc_wrap', 'ppp_gate', 'closememo', 'dataroom_doc'];
+
+  for (const fx of regionalFixtures) {
+    const profile = resolveMarketPrecedentProfile(fx.jurisdiction, 'Water & sanitation', 'ppp-avail');
+    assert.equal(profile.regionKey, fx.expectedRegion);
+
+    const mockProject: Project = { ...baseProj, jurisdiction: fx.jurisdiction };
+    for (const kind of docKinds) {
+      const doc = generateDealDocument(kind, {
+        project: mockProject,
+        provider: prov,
+        signatory: 'Authorized Director',
+      });
+      const minClauses =
+        kind === 'rfi' || kind === 'dataroom_doc'
+          ? 4
+          : kind === 'closememo'
+            ? 5
+            : 6;
+      assert.ok(
+        doc.clauses.length >= minClauses,
+        `${fx.jurisdiction} ${kind} expected >= ${minClauses} clauses, got ${doc.clauses.length}`
+      );
+      assert.ok(doc.estimatedPages >= 3, `${fx.jurisdiction} ${kind} expected >= 3 estimatedPages`);
+      assert.ok(doc.checklist.length >= 2, `${fx.jurisdiction} ${kind} expected >= 2 checklist items`);
+      assert.ok(fx.expectedMarker.test(doc.plainText), `${fx.jurisdiction} ${kind} missing regional precedent markers`);
+    }
+  }
+});
+
+test('computeCanonicalAuditHash matches server computeDocumentAuditHash identically and sanitizeWorkspaceId blocks path traversal', () => {
+  const input = {
+    docKind: 'nda',
+    referenceCode: 'CI-NDA-P1-C1',
+    signatory: 'T. Mokoena',
+    counterpartyRep: 'Credit Desk',
+    governingLaw: 'South African MFMA / NT TR16',
+    executedAt: '2026-12-01',
+    contentDigest: 'sha256:abc123',
+  };
+
+  const clientHash = computeCanonicalAuditHash(input);
+  const serverHash = computeDocumentAuditHash(input);
+  assert.ok(/^sha256:[0-9a-f]{64}$/.test(clientHash));
+  assert.equal(clientHash, serverHash);
+
+  // Different field must produce different hash
+  const alteredHash = computeCanonicalAuditHash({ ...input, signatory: 'Other Signatory' });
+  assert.notEqual(clientHash, alteredHash);
+
+  // Workspace ID sanitization blocks directory traversal
+  assert.equal(sanitizeWorkspaceId(''), 'default');
+  assert.equal(sanitizeWorkspaceId('kenya-water_2026'), 'kenya-water_2026');
+  assert.throws(() => sanitizeWorkspaceId('../etc/passwd'));
+  assert.throws(() => sanitizeWorkspaceId('foo/bar'));
+  assert.throws(() => sanitizeWorkspaceId('ab'));
+});
+
 

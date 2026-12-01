@@ -108,6 +108,7 @@ export interface FxTickerRate {
   pair: string;
   rate: string;
   deltaPct: string;
+  source?: string;
 }
 
 export interface YieldCurvePoint {
@@ -127,6 +128,10 @@ export interface FxSwapSpread {
 
 export interface CorridorSignalsResponse {
   updatedAt: string;
+  fxSourceStatus?: 'live' | 'cached-fallback';
+  fxSourceLabel?: string;
+  curveSourceStatus?: 'indicative-benchmark';
+  curveSourceNote?: string;
   fxRates: FxTickerRate[];
   yieldCurves?: YieldCurvePoint[];
   fxSwapSpreads?: FxSwapSpread[];

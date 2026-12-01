@@ -18,6 +18,7 @@ import type {
   Role,
   UploadedProjectDoc,
 } from '../types/capital';
+import { formatTodayIso } from '../utils/auditHash';
 import { hashFileOrText } from '../utils/fileHash';
 
 interface LineFunctionPanelProps {
@@ -128,7 +129,7 @@ export function LineFunctionPanel({
         sizeBytes: pendingFile.size,
         mimeType: pendingFile.type || 'application/octet-stream',
         sha256,
-        uploadedAt: '2026-11-24',
+        uploadedAt: formatTodayIso(),
         uploadedBy: `${draftTask.assigneeName} (${draftTask.label})`,
       };
     }
@@ -139,7 +140,7 @@ export function LineFunctionPanel({
       {
         ...draftTask,
         status: nextStatus || draftTask.status,
-        updatedAt: '2026-11-24',
+        updatedAt: formatTodayIso(),
       },
       docRecord
     );

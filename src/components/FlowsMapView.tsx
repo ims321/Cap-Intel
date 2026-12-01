@@ -836,21 +836,24 @@ export function FlowsMapView({
           </p>
         </div>
 
-        {/* Compact Live FX & Signal Refresh Strip */}
+        {/* Compact Live Spot FX & Signal Refresh Strip */}
         <div className="flex flex-wrap items-center gap-3">
+          {signals?.fxSourceLabel && (
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                signals.fxSourceStatus === 'live'
+                  ? 'border border-emerald-400/35 bg-emerald-400/10 text-emerald-300'
+                  : 'border border-amber-400/35 bg-amber-400/10 text-amber-200'
+              }`}
+              title={signals.fxSourceLabel}
+            >
+              {signals.fxSourceStatus === 'live' ? 'Live FX Spot' : 'Cached FX Ref'}
+            </span>
+          )}
           {signals?.fxRates.map((fx) => (
             <div key={fx.pair} className="font-mono-num text-xs text-slate-300">
               <span className="text-slate-500">{fx.pair}</span>{' '}
-              <strong className="text-slate-100">{fx.rate}</strong>{' '}
-              <span
-                className={
-                  fx.deltaPct.startsWith('+')
-                    ? 'text-amber-300'
-                    : 'text-teal-300'
-                }
-              >
-                {fx.deltaPct}
-              </span>
+              <strong className="text-slate-100">{fx.rate}</strong>
             </div>
           ))}
           {signalsError && (
@@ -1539,8 +1542,15 @@ export function FlowsMapView({
         <div className="grid gap-4 lg:grid-cols-2">
           {signals.yieldCurves && (
             <div className="rounded-xl border border-white/10 bg-[#0b1424] p-4">
-              <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Live Sovereign Yield Curves &amp; DFI vs Local Commercial Pricing
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                  Indicative Sovereign Yield Benchmarks &amp; DFI vs Local Commercial Pricing
+                </div>
+                {signals.curveSourceNote && (
+                  <span className="text-[10px] text-slate-400">
+                    Indicative benchmark (not executable quote)
+                  </span>
+                )}
               </div>
               <div className="mt-2.5 overflow-x-auto">
                 <table className="w-full text-left text-xs">

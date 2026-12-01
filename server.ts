@@ -15,8 +15,13 @@ import {
 } from './server/publicData.ts';
 import {
   computeDocumentAuditHash,
+  deleteWorkspaceState,
+  listWorkspaces,
   loadPlatformState,
+  readUploadedArtifact,
+  sanitizeWorkspaceId,
   savePlatformState,
+  saveUploadedArtifact,
 } from './server/stateStore.ts';
 
 dotenv.config();
@@ -24,6 +29,81 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+
+// Sliding-window per-IP rate limiter for AI endpoints (max 25 calls per 60s)
+const aiRateWindow = new Map<string, number[]>();
+function checkAiRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const recent = (aiRateWindow.get(ip) || []).filter((ts) => now - ts < 60_000);
+  if (recent.length >= 25) {
+    aiRateWindow.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  aiRateWindow.set(ip, recent);
+  return true;
+}
+
+// 1-hour cache for live spot FX rates from open.er-api.com (no API key required)
+interface FxCacheSnapshot {
+  fetchedAt: string;
+  expiresAt: number;
+  rates: Record<string, number>;
+  status: 'live' | 'cached-fallback';
+}
+let fxCache: FxCacheSnapshot | null = null;
+
+async function fetchLiveSpotFxRates(): Promise<FxCacheSnapshot> {
+  const now = Date.now();
+  if (fxCache && fxCache.expiresAt > now) {
+    return fxCache;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('https://open.er-api.com/v6/latest/USD', {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as {
+        result?: string;
+        rates?: Record<string, number>;
+      };
+      if (json.result === 'success' && json.rates && typeof json.rates.ZAR === 'number') {
+        fxCache = {
+          fetchedAt: new Date().toISOString(),
+          expiresAt: now + 60 * 60 * 1000,
+          rates: json.rates,
+          status: 'live',
+        };
+        return fxCache;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // Fall through to cached or baseline fallback
+  }
+  if (fxCache) {
+    return { ...fxCache, status: 'cached-fallback' };
+  }
+  return {
+    fetchedAt: new Date().toISOString(),
+    expiresAt: now + 5 * 60 * 1000,
+    rates: { ZAR: 17.85, KES: 128.4, EUR: 0.925, NGN: 1585, GHS: 15.1, NPR: 135.4, INR: 84.5 },
+    status: 'cached-fallback',
+  };
+}
+
+function getWorkspaceIdFromReq(req: express.Request): string {
+  const raw =
+    (typeof req.header('x-workspace-id') === 'string' && req.header('x-workspace-id')) ||
+    (typeof req.query.ws === 'string' && req.query.ws) ||
+    'default';
+  return sanitizeWorkspaceId(raw);
+}
 
 function createGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -42,23 +122,104 @@ function createGeminiClient() {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
-  // Persistent Workspace & Executed Audit State Endpoints
-  app.get('/api/workspace-state', async (_req, res) => {
-    const state = await loadPlatformState();
-    res.json(state || { version: 1, updatedAt: new Date().toISOString() });
+  // Persistent Multi-Workspace State & Deal Room Document Storage Endpoints
+  app.get('/api/workspaces', async (_req, res) => {
+    try {
+      const workspaces = await listWorkspaces();
+      res.json({ workspaces });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to list workspaces.',
+      });
+    }
+  });
+
+  app.get('/api/workspace-state', async (req, res) => {
+    try {
+      const workspaceId = getWorkspaceIdFromReq(req);
+      const state = await loadPlatformState(workspaceId);
+      res.json(
+        state || { version: 1, workspaceId, updatedAt: new Date().toISOString() }
+      );
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid workspace request.',
+      });
+    }
   });
 
   app.put('/api/workspace-state', async (req, res) => {
     try {
+      const workspaceId = getWorkspaceIdFromReq(req);
       const payload = req.body && typeof req.body === 'object' ? req.body : {};
-      const saved = await savePlatformState(payload);
+      const saved = await savePlatformState(payload, workspaceId);
       res.json(saved);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Failed to persist workspace state.';
       res.status(400).json({ error: msg });
+    }
+  });
+
+  app.delete('/api/workspace-state', async (req, res) => {
+    try {
+      const workspaceId = getWorkspaceIdFromReq(req);
+      await deleteWorkspaceState(workspaceId);
+      res.json({ ok: true, workspaceId });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to reset workspace.',
+      });
+    }
+  });
+
+  app.post('/api/workspace-docs', async (req, res) => {
+    try {
+      const workspaceId = getWorkspaceIdFromReq(req);
+      const { fileName = '', mimeType = 'application/octet-stream', contentBase64 = '' } =
+        req.body || {};
+      if (!String(fileName).trim() || !String(contentBase64).trim()) {
+        res.status(400).json({ error: 'fileName and base64 file content are required.' });
+        return;
+      }
+      const meta = await saveUploadedArtifact({
+        workspaceId,
+        fileName: String(fileName),
+        mimeType: String(mimeType),
+        contentBase64: String(contentBase64),
+      });
+      res.json({
+        ...meta,
+        downloadUrl: `/api/workspace-docs/${encodeURIComponent(meta.docId)}?ws=${encodeURIComponent(workspaceId)}`,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to store uploaded file.',
+      });
+    }
+  });
+
+  app.get('/api/workspace-docs/:docId', async (req, res) => {
+    try {
+      const workspaceId = getWorkspaceIdFromReq(req);
+      const found = await readUploadedArtifact(workspaceId, req.params.docId);
+      if (!found) {
+        res.status(404).json({ error: 'Uploaded document not found in workspace.' });
+        return;
+      }
+      res.setHeader('Content-Type', found.meta.mimeType || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${found.meta.name.replace(/"/g, '')}"`
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(found.data);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid document download request.',
+      });
     }
   });
 
@@ -68,45 +229,61 @@ async function startServer() {
       referenceCode = '',
       signatory = '',
       counterpartyRep = '',
+      governingLaw = '',
       executedAt = '',
       date = '',
+      contentDigest = '',
     } = req.body || {};
     const digest = computeDocumentAuditHash({
       referenceCode: String(referenceCode),
       docKind: String(docKind),
       signatory: String(signatory),
       counterpartyRep: String(counterpartyRep),
+      governingLaw: String(governingLaw),
       executedAt: String(executedAt || date),
+      contentDigest: String(contentDigest),
     });
     res.json({ sha256: digest, auditHash: digest });
   });
 
-  // Live Corridor, Sovereign Yield Curve & TCX FX Swap Signals endpoint
-  app.get('/api/corridor-signals', (_req, res) => {
-    const now = new Date();
-    const minuteSeed = now.getUTCMinutes();
-    const drift = ((minuteSeed % 7) - 3) * 0.04;
-    const zarBase = 17.85 + drift;
-    const kesBase = 128.4 + ((minuteSeed % 5) - 2) * 0.15;
-    const ngnBase = 1585 + ((minuteSeed % 5) - 2) * 4.5;
-    const ghsBase = 15.1 + ((minuteSeed % 5) - 2) * 0.06;
+  // Live Spot FX + Indicative Sovereign Yield Curve & TCX FX Swap Benchmark Signals endpoint
+  app.get('/api/corridor-signals', async (_req, res) => {
+    const fxSnap = await fetchLiveSpotFxRates();
+    const r = fxSnap.rates;
+    const zar = typeof r.ZAR === 'number' ? r.ZAR : 17.85;
+    const kes = typeof r.KES === 'number' ? r.KES : 128.4;
+    const eur = typeof r.EUR === 'number' && r.EUR > 0 ? r.EUR : 0.925;
+    const ngn = typeof r.NGN === 'number' ? r.NGN : 1585;
+    const ghs = typeof r.GHS === 'number' ? r.GHS : 15.1;
+    const npr = typeof r.NPR === 'number' ? r.NPR : 135.4;
+
+    const fxTag = fxSnap.status === 'live' ? 'Live spot' : 'Cached ref';
 
     res.json({
-      updatedAt: now.toISOString(),
+      updatedAt: fxSnap.fetchedAt,
+      fxSourceStatus: fxSnap.status,
+      fxSourceLabel:
+        fxSnap.status === 'live'
+          ? 'Open Exchange Rates Spot API (USD base)'
+          : 'Cached Reference Spot FX (upstream offline)',
+      curveSourceStatus: 'indicative-benchmark',
+      curveSourceNote:
+        'Sovereign 10Y yields & TCX swap spreads reflect indicative baseline curves (verify executable quotes with lender desk).',
       fxRates: [
-        { pair: 'USD/ZAR', rate: zarBase.toFixed(2), deltaPct: '+0.42%' },
-        { pair: 'USD/KES', rate: kesBase.toFixed(2), deltaPct: '-0.18%' },
-        { pair: 'EUR/ZAR', rate: (zarBase * 1.08).toFixed(2), deltaPct: '+0.31%' },
-        { pair: 'USD/NGN', rate: ngnBase.toFixed(0), deltaPct: '+0.55%' },
-        { pair: 'USD/GHS', rate: ghsBase.toFixed(2), deltaPct: '-0.12%' },
+        { pair: 'USD/ZAR', rate: zar.toFixed(2), deltaPct: fxTag, source: fxSnap.status },
+        { pair: 'USD/KES', rate: kes.toFixed(2), deltaPct: fxTag, source: fxSnap.status },
+        { pair: 'EUR/ZAR', rate: (zar / eur).toFixed(2), deltaPct: fxTag, source: fxSnap.status },
+        { pair: 'USD/NGN', rate: ngn.toFixed(0), deltaPct: fxTag, source: fxSnap.status },
+        { pair: 'USD/GHS', rate: ghs.toFixed(2), deltaPct: fxTag, source: fxSnap.status },
+        { pair: 'USD/NPR', rate: npr.toFixed(1), deltaPct: fxTag, source: fxSnap.status },
       ],
       yieldCurves: [
-        { country: 'South Africa', iso3: 'ZAF', benchmarkLabel: 'SAGB 10Y', yield10yPct: Number((10.15 + drift * 0.25).toFixed(2)), dfiConcessionalPct: 6.45, commercialLocalPct: 11.15 },
-        { country: 'Kenya', iso3: 'KEN', benchmarkLabel: 'IFB 10Y', yield10yPct: Number((13.4 + drift * 0.3).toFixed(2)), dfiConcessionalPct: 6.7, commercialLocalPct: 14.2 },
-        { country: 'Nigeria', iso3: 'NGA', benchmarkLabel: 'FGN 10Y', yield10yPct: Number((18.6 + drift * 0.35).toFixed(2)), dfiConcessionalPct: 7.1, commercialLocalPct: 19.4 },
-        { country: 'Nepal', iso3: 'NPL', benchmarkLabel: 'NRB Dev Bond', yield10yPct: Number((8.95 + drift * 0.15).toFixed(2)), dfiConcessionalPct: 2.1, commercialLocalPct: 10.6 },
-        { country: 'India', iso3: 'IND', benchmarkLabel: 'IGB 10Y', yield10yPct: Number((6.85 + drift * 0.12).toFixed(2)), dfiConcessionalPct: 5.15, commercialLocalPct: 8.65 },
-        { country: 'United States', iso3: 'USA', benchmarkLabel: 'UST 10Y', yield10yPct: Number((4.18 + drift * 0.12).toFixed(2)), dfiConcessionalPct: 5.4, commercialLocalPct: 6.85 },
+        { country: 'South Africa', iso3: 'ZAF', benchmarkLabel: 'SAGB 10Y (Indicative)', yield10yPct: 10.15, dfiConcessionalPct: 6.45, commercialLocalPct: 11.15 },
+        { country: 'Kenya', iso3: 'KEN', benchmarkLabel: 'IFB 10Y (Indicative)', yield10yPct: 13.4, dfiConcessionalPct: 6.7, commercialLocalPct: 14.2 },
+        { country: 'Nigeria', iso3: 'NGA', benchmarkLabel: 'FGN 10Y (Indicative)', yield10yPct: 18.6, dfiConcessionalPct: 7.1, commercialLocalPct: 19.4 },
+        { country: 'Nepal', iso3: 'NPL', benchmarkLabel: 'NRB Dev Bond (Indicative)', yield10yPct: 8.95, dfiConcessionalPct: 2.1, commercialLocalPct: 10.6 },
+        { country: 'India', iso3: 'IND', benchmarkLabel: 'IGB 10Y (Indicative)', yield10yPct: 6.85, dfiConcessionalPct: 5.15, commercialLocalPct: 8.65 },
+        { country: 'United States', iso3: 'USA', benchmarkLabel: 'UST 10Y (Indicative)', yield10yPct: 4.18, dfiConcessionalPct: 5.4, commercialLocalPct: 6.85 },
       ],
       fxSwapSpreads: [
         { currency: 'ZAR', tcxSwapBps: 155, tenor: '10Y XCCY' },
@@ -121,7 +298,7 @@ async function startServer() {
           id: 'sig-1',
           country: 'South Africa',
           countryKey: 'ZAF',
-          headline: 'NT Budget Facility for Infrastructure (BFI) Window Open',
+          headline: 'NT Budget Facility for Infrastructure (BFI) Window',
           signalType: 'Public Call',
           impact: 'On-budget co-funding for R50m–R500m municipal water & transit packages',
           urgency: 'High',
@@ -132,7 +309,7 @@ async function startServer() {
           countryKey: 'Nepal',
           headline: 'HIDCL / NIFRA Cross-Border Hydropower & Transmission Syndication',
           signalType: 'DFI + NPR Blend',
-          impact: 'FITTA 2019 & IBN PPP framework enabling NPR/USD blended packages for clean power & water',
+          impact: 'FITTA 2075 & IBN PPP framework enabling NPR/USD blended packages for clean power & water',
           urgency: 'Active',
         },
         {
@@ -237,6 +414,10 @@ async function startServer() {
 
   // AI Optimal Capital Routing & Hidden Gems Advisor (Server-side Gemini API)
   app.post('/api/map-advisor', async (req, res) => {
+    if (!checkAiRateLimit(req.ip || 'unknown')) {
+      res.status(429).json({ error: 'Rate limit reached. Please wait a minute before retrying.' });
+      return;
+    }
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -254,6 +435,11 @@ async function startServer() {
       historicalFlows = [],
       candidateProviders = [],
     } = req.body || {};
+
+    if (String(targetCountry).length > 80 || String(sector).length > 80) {
+      res.status(400).json({ error: 'Invalid target country or sector parameter.' });
+      return;
+    }
 
     try {
       const prompt = [
@@ -334,6 +520,10 @@ async function startServer() {
 
   // Live Official Portal Discovery (AU Agenda 2063, PIDA, DFI, National Agencies & Overlooked Funds)
   app.post('/api/official-search', async (req, res) => {
+    if (!checkAiRateLimit(req.ip || 'unknown')) {
+      res.status(429).json({ error: 'Rate limit reached. Please wait a minute before retrying.' });
+      return;
+    }
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -350,8 +540,8 @@ async function startServer() {
       sector = 'All infrastructure sectors',
     } = req.body || {};
 
-    if (!String(query).trim()) {
-      res.status(400).json({ error: 'Please enter a search query.' });
+    if (!String(query).trim() || String(query).length > 500) {
+      res.status(400).json({ error: 'Please enter a valid search query (1–500 characters).' });
       return;
     }
 
@@ -405,6 +595,10 @@ async function startServer() {
 
   // Multi-turn Gemini Capital Guide Chatbot (Role-based system instructions + Search Grounding)
   app.post('/api/capital-chat', async (req, res) => {
+    if (!checkAiRateLimit(req.ip || 'unknown')) {
+      res.status(429).json({ error: 'Rate limit reached. Please wait a minute before retrying.' });
+      return;
+    }
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -424,8 +618,8 @@ async function startServer() {
     } = req.body || {};
 
     const cleanMessage = String(message).trim();
-    if (!cleanMessage) {
-      res.status(400).json({ error: 'Please enter a message.' });
+    if (!cleanMessage || cleanMessage.length > 2000) {
+      res.status(400).json({ error: 'Please enter a message (1–2000 characters).' });
       return;
     }
 

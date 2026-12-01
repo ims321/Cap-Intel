@@ -35,6 +35,7 @@ import {
   getCurrencySpec,
   getJurisdictionCurrencyProfile,
 } from '../utils/currencies';
+import { formatTodayIso } from '../utils/auditHash';
 import { formatBytes, hashFileOrText } from '../utils/fileHash';
 import { CountryTierPicker } from './CountryTierPicker';
 
@@ -216,7 +217,7 @@ export function ProjectIntakeWizardModal({
           sizeBytes: f.size,
           mimeType: f.type || 'application/octet-stream',
           sha256: digest,
-          uploadedAt: '2026-11-24',
+          uploadedAt: formatTodayIso(),
           uploadedBy: sponsor.trim() || 'Borrower Executive Sponsor',
         });
       }
@@ -245,7 +246,7 @@ export function ProjectIntakeWizardModal({
         sizeBytes: 428400,
         mimeType: 'application/pdf',
         sha256: digest,
-        uploadedAt: '2026-11-24',
+        uploadedAt: formatTodayIso(),
         uploadedBy: sponsor.trim() || 'Borrower Executive Sponsor',
       },
     ]);

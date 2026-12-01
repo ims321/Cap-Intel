@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { AlertTriangle, FileCheck2, FileText, HardHat, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  Download,
+  FileCheck2,
+  FilePlus2,
+  FileText,
+  HardHat,
+  Upload,
+} from 'lucide-react';
 import { isPPPModel } from '../data/globalJurisdictions';
 import type {
   CapitalProvider,
@@ -28,6 +36,8 @@ interface DealRoomViewProps {
   onPostMessage: (key: string, text: string) => void;
   onAssignEpcPartner: (key: string, epcId: string, epcName: string) => void;
   onAddDataRoomDoc: (key: string, doc: { folder: string; name: string }) => void;
+  onUploadDataRoomFile?: (key: string, folder: string, file: File) => Promise<void>;
+  onLoadStarterPack?: (key: string) => void;
 }
 
 const NEXT_STAGE_DOC: Partial<
@@ -53,13 +63,6 @@ const TEMPLATE_BAR: Array<{ docKind: DealDocumentKind; label: string }> = [
   { docKind: 'closememo', label: 'Close Memo' },
 ];
 
-const SAMPLE_DOCS = [
-  { folder: '01-Mandate & Legal', name: 'Municipal Council Resolution Draft.pdf', uploadedBy: 'Borrower PMO', status: 'Verified' },
-  { folder: '02-Technical & EPC', name: 'NRW Zone Metering & FEED Schematic v2.pdf', uploadedBy: 'EPC Consortium', status: 'Uploaded' },
-  { folder: '03-Financial', name: 'Tariff Affordability & Cashflow Model.xlsx', uploadedBy: 'Borrower PMO', status: 'Pending audit' },
-  { folder: '04-E&S', name: 'Environmental & Social Screening Note.pdf', uploadedBy: 'DFI Advisor', status: 'Draft' },
-];
-
 const ROLE_TAG: Record<Role, string> = {
   borrower: 'Borrower PMO',
   provider: 'Capital Provider',
@@ -76,6 +79,8 @@ export function DealRoomView({
   onPostMessage,
   onAssignEpcPartner,
   onAddDataRoomDoc,
+  onUploadDataRoomFile,
+  onLoadStarterPack,
 }: DealRoomViewProps) {
   const [expandedPanel, setExpandedPanel] = useState<
     Record<string, 'dataroom' | 'qa' | 'audit' | null>
@@ -84,6 +89,7 @@ export function DealRoomView({
   const [qaDeptTag, setQaDeptTag] = useState<Record<string, string>>({});
   const [docFolderDraft, setDocFolderDraft] = useState<Record<string, string>>({});
   const [docNameDraft, setDocNameDraft] = useState<Record<string, string>>({});
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [activeDocModal, setActiveDocModal] = useState<{
     key: string;
     docKind: DealDocumentKind;
@@ -137,7 +143,7 @@ export function DealRoomView({
     <section aria-labelledby="dealroom-heading" className="space-y-6">
       <SectionHeader
         title="Multi-party transaction deal rooms"
-        hint="Shared NDA-gated workspace uniting Borrower, Capital Providers, and Developer / EPC consortiums across all stages and a common data room"
+        hint="Shared NDA-gated workspace uniting Borrower, Capital Providers, and Developer / EPC consortiums across substantive regional precedent templates and encrypted artifact storage"
       />
 
       {rooms.length === 0 ? (
@@ -170,8 +176,8 @@ export function DealRoomView({
               uploadedBy: string;
               status: string;
               sha256?: string;
+              downloadUrl?: string;
             }> = [
-              ...SAMPLE_DOCS,
               ...(project.uploadedDocs || []).map((ud) => ({
                 folder: ud.folder,
                 name: ud.name,
@@ -379,10 +385,10 @@ export function DealRoomView({
                   )}
                 </div>
 
-                {/* Direct Template Openers */}
+                {/* Direct Regional Precedent Template Openers */}
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/6 pt-3 text-xs">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Execute / preview template:
+                    Market-precedent templates:
                   </span>
                   {TEMPLATE_BAR.map((t) => {
                     const signed = Boolean(eng.executedDocs?.[t.docKind]);
@@ -421,94 +427,153 @@ export function DealRoomView({
                       </span>
                     </div>
 
-                    <div className="divide-y divide-white/6">
-                      {combinedDocs.map((doc) => (
-                        <div
-                          key={`${doc.folder}-${doc.name}`}
-                          className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
-                        >
-                          <div>
-                            <span className="font-mono-num text-xs text-slate-500">
-                              {doc.folder}/
-                            </span>
-                            <span className="ml-1.5 font-medium text-slate-200">
-                              {doc.name}
-                            </span>
-                            <span className="ml-2 text-[11px] text-slate-400">
-                              by {doc.uploadedBy}
-                            </span>
-                            {doc.sha256 && (
-                              <span className="font-mono-num ml-2 text-[10px] text-emerald-300">
-                                sha256:{doc.sha256.slice(0, 12)}…
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="text-xs font-medium text-teal-300">
-                              {isNdaOrLater ? doc.status : 'NDA required'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setActiveDocModal({
-                                  key,
-                                  docKind: isNdaOrLater ? 'dataroom_doc' : 'nda',
-                                  dataRoomFileName: isNdaOrLater ? doc.name : undefined,
-                                })
-                              }
-                              className="rounded border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-teal-400/40 hover:text-teal-200"
-                            >
-                              {isNdaOrLater ? 'Inspect' : 'Sign NDA'}
-                            </button>
-                          </div>
+                    {combinedDocs.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-white/15 bg-white/[0.02] p-5 text-center space-y-3">
+                        <div className="text-xs text-slate-300">
+                          No files or templates loaded in this room yet. Upload a real project artifact below or populate a standard regional starter index.
                         </div>
-                      ))}
-                    </div>
+                        {onLoadStarterPack && (
+                          <button
+                            type="button"
+                            onClick={() => onLoadStarterPack(key)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-400/15 px-3.5 py-1.5 text-xs font-semibold text-teal-200 hover:bg-teal-400 hover:text-slate-950"
+                          >
+                            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Load Standard Municipal Starter Pack (4 Templates)
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-white/6">
+                        {combinedDocs.map((doc, idx) => (
+                          <div
+                            key={`${doc.folder}-${doc.name}-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-mono-num text-xs text-slate-500">
+                                {doc.folder}/
+                              </span>
+                              <span className="ml-1.5 font-medium text-slate-200">
+                                {doc.name}
+                              </span>
+                              <span className="ml-2 text-[11px] text-slate-400">
+                                by {doc.uploadedBy}
+                              </span>
+                              {doc.sha256 && (
+                                <span className="font-mono-num ml-2 text-[10px] text-emerald-300">
+                                  sha256:{doc.sha256.replace('sha256:', '').slice(0, 12)}…
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-xs font-medium text-teal-300">
+                                {isNdaOrLater ? doc.status : 'NDA required'}
+                              </span>
+                              {isNdaOrLater && doc.downloadUrl && (
+                                <a
+                                  href={doc.downloadUrl}
+                                  download={doc.name}
+                                  className="inline-flex items-center gap-1 rounded border border-emerald-400/35 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-400/20"
+                                >
+                                  <Download className="h-3 w-3" aria-hidden="true" />
+                                  Download
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveDocModal({
+                                    key,
+                                    docKind: isNdaOrLater ? 'dataroom_doc' : 'nda',
+                                    dataRoomFileName: isNdaOrLater ? doc.name : undefined,
+                                  })
+                                }
+                                className="rounded border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-teal-400/40 hover:text-teal-200"
+                              >
+                                {isNdaOrLater ? 'Inspect template' : 'Sign NDA'}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const fname = (docNameDraft[key] || '').trim();
-                        if (!fname) return;
-                        onAddDataRoomDoc(key, {
-                          folder: docFolderDraft[key] || '02-Technical & EPC',
-                          name: fname,
-                        });
-                        setDocNameDraft((prev) => ({ ...prev, [key]: '' }));
-                      }}
-                      className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3"
-                    >
-                      <select
-                        aria-label="Data room folder"
-                        value={docFolderDraft[key] || '02-Technical & EPC'}
-                        onChange={(e) =>
-                          setDocFolderDraft((prev) => ({ ...prev, [key]: e.target.value }))
-                        }
-                        className="rounded-lg border border-white/10 bg-[#0b1424] px-2.5 py-1.5 text-xs text-slate-200 focus:border-teal-400/50 focus:outline-none"
+                    <div className="space-y-2.5 border-t border-white/10 pt-3">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const fname = (docNameDraft[key] || '').trim();
+                          if (!fname) return;
+                          onAddDataRoomDoc(key, {
+                            folder: docFolderDraft[key] || '02-Technical & EPC',
+                            name: fname,
+                          });
+                          setDocNameDraft((prev) => ({ ...prev, [key]: '' }));
+                        }}
+                        className="flex flex-wrap items-center gap-2"
                       >
-                        <option>01-Mandate &amp; Legal</option>
-                        <option>02-Technical &amp; EPC</option>
-                        <option>03-Financial</option>
-                        <option>04-E&amp;S</option>
-                        <option>05-Term Sheets &amp; Security</option>
-                      </select>
-                      <input
-                        type="text"
-                        value={docNameDraft[key] || ''}
-                        onChange={(e) =>
-                          setDocNameDraft((prev) => ({ ...prev, [key]: e.target.value }))
-                        }
-                        placeholder="Add document title (e.g. EPC Turnkey Wrap Proposal.pdf)"
-                        className="min-w-[220px] flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-400/15 px-3 py-1.5 text-xs font-semibold text-teal-200 hover:bg-teal-400 hover:text-slate-950 whitespace-nowrap shrink-0"
-                      >
-                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        Register as {ROLE_TAG[role]}
-                      </button>
-                    </form>
+                        <select
+                          aria-label="Data room folder"
+                          value={docFolderDraft[key] || '02-Technical & EPC'}
+                          onChange={(e) =>
+                            setDocFolderDraft((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                          className="rounded-lg border border-white/10 bg-[#0b1424] px-2.5 py-1.5 text-xs text-slate-200 focus:border-teal-400/50 focus:outline-none"
+                        >
+                          <option>01-Mandate &amp; Legal</option>
+                          <option>02-Technical &amp; EPC</option>
+                          <option>03-Financial</option>
+                          <option>04-E&amp;S</option>
+                          <option>05-Term Sheets &amp; Security</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={docNameDraft[key] || ''}
+                          onChange={(e) =>
+                            setDocNameDraft((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                          placeholder="Register document title or template name..."
+                          className="min-w-[200px] flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-teal-400/40 hover:text-teal-200 whitespace-nowrap shrink-0"
+                        >
+                          Register entry
+                        </button>
+                        {onUploadDataRoomFile && (
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-400/15 px-3 py-1.5 text-xs font-semibold text-teal-200 hover:bg-teal-400 hover:text-slate-950 whitespace-nowrap shrink-0">
+                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {uploadingKey === key
+                                ? 'Uploading...'
+                                : `Upload file (${ROLE_TAG[role]})`}
+                            </span>
+                            <input
+                              type="file"
+                              disabled={uploadingKey === key}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setUploadingKey(key);
+                                try {
+                                  await onUploadDataRoomFile(
+                                    key,
+                                    docFolderDraft[key] || '02-Technical & EPC',
+                                    file
+                                  );
+                                } finally {
+                                  setUploadingKey(null);
+                                  e.target.value = '';
+                                }
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </form>
+                    </div>
                   </div>
                 )}
 
@@ -623,7 +688,9 @@ export function DealRoomView({
                                 {rec.referenceCode} · {rec.title}
                               </span>
                               <span className="font-mono-num text-teal-300">
-                                {rec.auditHash ? `sha256:${rec.auditHash.slice(0, 20)}…` : `Signed ${rec.executedAt}`}
+                                {rec.auditHash
+                                  ? rec.auditHash.slice(0, 26) + '…'
+                                  : `Signed ${rec.executedAt}`}
                               </span>
                             </div>
                           ))}
